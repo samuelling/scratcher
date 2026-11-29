@@ -6,13 +6,14 @@ import Foundation
 struct WowDrive {
     enum Mode: Equatable { case normal, liveSkratch, liveSkratchFromMacScript }
     enum WowError: LocalizedError {
-        case notAWow, missingFolders, missingBundleFile(String), noBackup
+        case notAWow, missingFolders, missingBundleFile(String), noBackup, incomplete(String)
         var errorDescription: String? {
             switch self {
             case .notAWow: return "That folder doesn't look like a WOW (no wow_settings.txt with fader settings)."
             case .missingFolders: return "Found the WOW settings, but no samples/ and beats/ folders next to them."
             case .missingBundleFile(let f): return "The app is missing \(f)."
             case .noBackup: return "No saved Normal settings were found on the WOW."
+            case .incomplete(let w): return "The switch didn't finish: \(w). Tap LiveSkratch again to retry."
             }
         }
     }
@@ -77,36 +78,68 @@ struct WowDrive {
 
     // MARK: switching
 
-    /// Normal → LiveSkratch. Returns a short summary for the UI.
+    /// What's left in samples/ and beats/ besides the LiveSkratch files: these would play instead of the tone or pilot.
+    func leftovers() -> [String] {
+        var out: [String] = []
+        for sub in ["samples", "beats"] {
+            for f in parkable(in: root.appendingPathComponent(sub)) { out.append("\(sub)/\(f.lastPathComponent)") }
+        }
+        return out
+    }
+
+    /// Everything in a folder except dot files and our own tone files: files of any type, and subfolders.
+    private func parkable(in dir: URL) -> [URL] {
+        ((try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
+            .filter { !$0.lastPathComponent.hasPrefix(".") && !WowDrive.isOurs($0.lastPathComponent) }
+    }
+
+    /// Normal → LiveSkratch, or re-applying LiveSkratch to tidy a WOW that has other files in it.
+    /// Every other file and folder in samples/ and beats/ is put aside: the WOW must have only the tone and the pilot.
     @discardableResult
-    func switchToLiveSkratch(control: URL, pilot: URL, park: Bool = true) throws -> String {
+    func switchToLiveSkratch(control: URL, pilot: URL) throws -> String {
         guard fm.fileExists(atPath: control.path) else { throw WowError.missingBundleFile(WowDrive.controlName) }
         guard fm.fileExists(atPath: pilot.path) else { throw WowError.missingBundleFile(WowDrive.pilotName) }
         try fm.createDirectory(at: keepURL, withIntermediateDirectories: true)
         if mode == .normal { try copyReplacing(settingsURL, to: backupURL) }   // never overwrite a Normal backup with LiveSkratch values
-        var parked = 0
-        if park {
-            for sub in ["samples", "beats"] {
-                let dst = keepURL.appendingPathComponent("parked").appendingPathComponent(sub)
-                try fm.createDirectory(at: dst, withIntermediateDirectories: true)
-                for f in try audioFiles(in: root.appendingPathComponent(sub)) where !WowDrive.isOurs(f.lastPathComponent) {
-                    try moveReplacing(f, to: dst.appendingPathComponent(f.lastPathComponent)); parked += 1
-                }
-            }
-        }
         for legacy in WowDrive.legacyNames {   // tone files from the Mac script era
             try? fm.removeItem(at: root.appendingPathComponent("samples").appendingPathComponent(legacy))
             try? fm.removeItem(at: root.appendingPathComponent("beats").appendingPathComponent(legacy))
         }
-        try copyReplacing(control, to: root.appendingPathComponent("samples").appendingPathComponent(WowDrive.controlName))
-        try copyReplacing(pilot, to: root.appendingPathComponent("beats").appendingPathComponent(WowDrive.pilotName))
+        var parked = 0
+        for sub in ["samples", "beats"] {
+            let dst = keepURL.appendingPathComponent("parked").appendingPathComponent(sub)
+            try fm.createDirectory(at: dst, withIntermediateDirectories: true)
+            for f in parkable(in: root.appendingPathComponent(sub)) {
+                try moveKeepingBoth(f, into: dst); parked += 1
+            }
+        }
+        let ctrlDst = root.appendingPathComponent("samples").appendingPathComponent(WowDrive.controlName)
+        let pilotDst = root.appendingPathComponent("beats").appendingPathComponent(WowDrive.pilotName)
+        try copyReplacing(control, to: ctrlDst)
+        try copyReplacing(pilot, to: pilotDst)
         var t = try readSettings()
         for (k, v) in WowDrive.liveSkratchValues { t = WowDrive.setKey(t, k, v) }
         try writeSettings(t)
         try? fm.removeItem(at: root.appendingPathComponent(WowDrive.legacyMarker))
-        try Data(ISO8601DateFormatter().string(from: Date()).utf8).write(to: root.appendingPathComponent(WowDrive.marker))
+        let markerURL = root.appendingPathComponent(WowDrive.marker)
+        try Data(ISO8601DateFormatter().string(from: Date()).utf8).write(to: markerURL)
         cleanDotFiles()
-        return parked > 0 ? "LiveSkratch mode. Parked \(parked) file\(parked == 1 ? "" : "s") in LiveSkratch/parked on the WOW." : "LiveSkratch mode."
+        flush([ctrlDst, pilotDst, settingsURL, markerURL])
+        try verifyLiveSkratch()
+        let what = parked > 0 ? " Put \(parked) file\(parked == 1 ? "" : "s") of yours aside in LiveSkratch/parked." : ""
+        return "LiveSkratch mode.\(what) Checked: samples has only the control tone, beats only the pilot."
+    }
+
+    /// Read the WOW back after switching, so a half-done switch says so instead of looking fine.
+    func verifyLiveSkratch() throws {
+        var problems: [String] = []
+        let left = leftovers()
+        if !left.isEmpty { problems.append("still on the WOW: " + left.prefix(6).joined(separator: ", ") + (left.count > 6 ? "…" : "")) }
+        if !fm.fileExists(atPath: root.appendingPathComponent("samples").appendingPathComponent(WowDrive.controlName).path) { problems.append("the control tone is missing") }
+        if !fm.fileExists(atPath: root.appendingPathComponent("beats").appendingPathComponent(WowDrive.pilotName).path) { problems.append("the pilot is missing") }
+        let now = currentValues()
+        for (k, v) in WowDrive.liveSkratchValues where now[k] != v { problems.append("\(k) is \(now[k] ?? "missing"), not \(v)") }
+        if !problems.isEmpty { throw WowError.incomplete(problems.joined(separator: "; ")) }
     }
 
     /// LiveSkratch → Normal. Restores the saved settings and every parked file.
@@ -132,12 +165,13 @@ struct WowDrive {
         for sub in ["samples", "beats"] {
             let src = keepURL.appendingPathComponent("parked").appendingPathComponent(sub)
             for f in (try? fm.contentsOfDirectory(at: src, includingPropertiesForKeys: nil)) ?? [] where !f.lastPathComponent.hasPrefix(".") {
-                try moveReplacing(f, to: root.appendingPathComponent(sub).appendingPathComponent(f.lastPathComponent)); restored += 1
+                try moveKeepingBoth(f, into: root.appendingPathComponent(sub)); restored += 1
             }
         }
         try? fm.removeItem(at: root.appendingPathComponent(WowDrive.marker))
         try? fm.removeItem(at: root.appendingPathComponent(WowDrive.legacyMarker))
         cleanDotFiles()
+        flush([settingsURL])
         return "Normal mode. Restored your settings" + (restored > 0 ? " and \(restored) file\(restored == 1 ? "" : "s")." : ".") + note
     }
 
@@ -153,9 +187,9 @@ struct WowDrive {
         return re.stringByReplacingMatches(in: text, range: range, withTemplate: "$1" + NSRegularExpression.escapedTemplate(for: value))
     }
 
-    private func audioFiles(in dir: URL) throws -> [URL] {
-        try fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
-            .filter { !$0.lastPathComponent.hasPrefix(".") && ["wav", "mp3"].contains($0.pathExtension.lowercased()) }
+    /// iOS has no eject: push what was written out to the card now, so unplugging straight after is safe.
+    private func flush(_ urls: [URL]) {
+        for u in urls { if let h = try? FileHandle(forUpdating: u) { try? h.synchronize(); try? h.close() } }
     }
     private func readSettings() throws -> String {
         if let t = try? String(contentsOf: settingsURL, encoding: .utf8) { return t }
@@ -166,9 +200,18 @@ struct WowDrive {
         if fm.fileExists(atPath: dst.path) { try fm.removeItem(at: dst) }
         try fm.copyItem(at: src, to: dst)
     }
-    private func moveReplacing(_ src: URL, to dst: URL) throws {
-        if fm.fileExists(atPath: dst.path) { try fm.removeItem(at: dst) }
-        try fm.moveItem(at: src, to: dst)
+    /// Move a file or folder into `dir`. Never overwrites: a name already there gets " 2", " 3"… so none of your files is lost.
+    private func moveKeepingBoth(_ src: URL, into dir: URL) throws {
+        try fm.moveItem(at: src, to: WowDrive.freeName(for: src.lastPathComponent, in: dir, fm: fm))
+    }
+    static func freeName(for name: String, in dir: URL, fm: FileManager) -> URL {
+        var dst = dir.appendingPathComponent(name)
+        let ext = (name as NSString).pathExtension, stem = (name as NSString).deletingPathExtension
+        var i = 2
+        while fm.fileExists(atPath: dst.path) {
+            dst = dir.appendingPathComponent(ext.isEmpty ? "\(stem) \(i)" : "\(stem) \(i).\(ext)"); i += 1
+        }
+        return dst
     }
     /// Remove macOS/iPadOS "._" metadata files the WOW might try to load as audio.
     private func cleanDotFiles() {

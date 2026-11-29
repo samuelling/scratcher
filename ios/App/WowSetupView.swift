@@ -9,7 +9,8 @@ final class WowSetup: ObservableObject {
     @Published var message: String? = nil
     @Published var ok = true
     @Published var busy = false
-    @Published var park = true
+    /// Files in samples/ or beats/ that aren't LiveSkratch's: in LiveSkratch mode the WOW would play these instead.
+    @Published var leftovers: [String] = []
     private var url: URL? = nil
     private let bookmarkKey = "LiveSkratchWowBookmark"
 
@@ -42,8 +43,9 @@ final class WowSetup: ObservableObject {
         withAccess(url) {
             if let d = try? WowDrive(root: url) {
                 driveName = url.lastPathComponent; mode = d.mode; values = d.currentValues()
+                leftovers = d.mode == .normal ? [] : d.leftovers()
             } else {
-                driveName = url.lastPathComponent; mode = nil; values = [:]
+                driveName = url.lastPathComponent; mode = nil; values = [:]; leftovers = []
                 message = "Can't see the WOW right now. Is it plugged in and showing in Files?"; ok = false
             }
         }
@@ -54,7 +56,6 @@ final class WowSetup: ObservableObject {
         let control = Bundle.main.url(forResource: "00-liveskratch-control", withExtension: "wav")
         let pilot = Bundle.main.url(forResource: "00-liveskratch-pilot", withExtension: "wav")
         busy = true
-        let park = self.park
         DispatchQueue.global(qos: .userInitiated).async {
             var msg = "", good = true
             self.withAccess(url) {
@@ -62,10 +63,9 @@ final class WowSetup: ObservableObject {
                     let d = try WowDrive(root: url)
                     if on {
                         guard let control, let pilot else { throw WowDrive.WowError.missingBundleFile("the tone files") }
-                        msg = try d.switchToLiveSkratch(control: control, pilot: pilot, park: park)
-                        msg += " Eject the WOW in Files, then restart it."
+                        msg = try d.switchToLiveSkratch(control: control, pilot: pilot) + WowSetup.after
                     } else {
-                        msg = try d.switchToNormal() + " Eject the WOW in Files, then restart it."
+                        msg = try d.switchToNormal() + WowSetup.after
                     }
                 } catch { msg = error.localizedDescription; good = false }
             }
@@ -76,6 +76,9 @@ final class WowSetup: ObservableObject {
             }
         }
     }
+
+    /// The iPhone has no eject button: the switch writes everything out before saying done, so unplugging is safe then.
+    static let after = " Done: unplug the WOW, then turn it off and on (it only reads its files when it starts)."
 
     private func fail(_ m: String) { message = m; ok = false }
 
@@ -108,7 +111,18 @@ struct WowSetupSection: View {
                     }
                     .pickerStyle(.segmented)
                     .disabled(wow.busy)
-                    if !on { Toggle("Put my beats & samples aside", isOn: $wow.park) }
+                    if on {
+                        if wow.leftovers.isEmpty {
+                            Label("Only the control tone and the pilot are on the WOW.", systemImage: "checkmark.circle")
+                                .font(.footnote).foregroundStyle(.green)
+                        } else {
+                            Label("Other files are still on the WOW, so it plays them instead of the pilot: " +
+                                  wow.leftovers.prefix(4).joined(separator: ", ") + (wow.leftovers.count > 4 ? "…" : ""),
+                                  systemImage: "exclamationmark.triangle")
+                                .font(.footnote).foregroundStyle(.orange)
+                            Button("Put them aside now") { wow.setLiveSkratch(true) }.disabled(wow.busy)
+                        }
+                    }
                 }
                 HStack {
                     Button("Check again") { wow.refresh() }.buttonStyle(.borderless)
@@ -135,8 +149,8 @@ struct WowSetupSection: View {
             Text(wow.driveName == nil
                  ? "Plug the WOW in with USB-C so it shows up in Files, then choose its drive. You only do this once."
                  : wow.mode == .normal
-                    ? "Normal: your own beats, samples and settings, with the fader cutting the samples only, so the beat always plays. Switching puts them aside in a LiveSkratch folder on the WOW and puts them back when you switch back. Eject the WOW in Files and restart it after switching."
-                    : "LiveSkratch: control tone as the sample, pilot as the beat, fader cuts the beat, effects off. Eject the WOW in Files and restart it after switching.")
+                    ? "Normal: your own beats, samples and settings, with the fader cutting the samples only, so the beat always plays. Switching puts all of them aside in a LiveSkratch folder on the WOW and puts them back when you switch back. After switching, unplug the WOW and restart it."
+                    : "LiveSkratch: control tone as the sample, pilot as the beat, fader cuts the beat, effects off. If you hear a drum beat, your own beats are still on it: tap Put them aside now. After switching, unplug the WOW and restart it.")
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { r in
             if case .success(let url) = r { wow.choose(url) }

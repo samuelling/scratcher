@@ -65,6 +65,9 @@ setkey() {
   perl -pi -e 's/^(\Q'"$1"'\E\s*=\s*)[^\r\n]*/${1}'"$2"'/' "$WOW/$SET"
 }
 
+if [ -f "$WOW/.liveskratch-mode" ]; then
+  die "This WOW was switched to LiveSkratch mode by the LiveSkratch app (iPhone, iPad or web), which keeps your files on the WOW in LiveSkratch/. Switch it back to Normal from the app."
+fi
 if [ ! -f "$WOW/$MARK" ]; then
   # ================= Normal → Scratcher =================
   [ -f "$HERE/$CTRL" ] && [ -f "$HERE/$PILOT" ] || die "Can't find $CTRL and $PILOT next to this script."
@@ -77,16 +80,15 @@ if [ ! -f "$WOW/$MARK" ]; then
 
   # The WOW caps total beat+sample audio at ~2.5 min and may load files in copy order,
   # so leftover beats can crowd the Scratcher files out. Parking is the default.
-  if ask_yes "Park your other beats & samples on this Mac while in Scratcher mode? (recommended)"; then
-    for d in samples beats; do
-      for f in "$WOW/$d"/*; do
-        [ -f "$f" ] || continue
-        case "$(basename "$f")" in ._*) continue ;; esac
-        mv "$f" "$BACKUP/parked/$d/" || die "Couldn't move $f"
-      done
+  # The WOW must hold only the tone and the pilot, or it plays your beats instead: park every other file and folder.
+  for d in samples beats; do
+    for f in "$WOW/$d"/*; do
+      [ -e "$f" ] || continue
+      case "$(basename "$f")" in ._*|"$CTRL"|"$PILOT"|00-liveskratch-control.wav|00-liveskratch-pilot.wav) continue ;; esac
+      mv "$f" "$BACKUP/parked/$d/" || die "Couldn't move $f"
     done
-    say "  parked originals in $BACKUP/parked"
-  fi
+  done
+  say "  parked your beats and samples in $BACKUP/parked"
 
   cp -X "$HERE/$CTRL"  "$WOW/samples/$CTRL" || die "Couldn't copy the control tone"
   cp -X "$HERE/$PILOT" "$WOW/beats/$PILOT"  || die "Couldn't copy the pilot tone"
@@ -97,8 +99,11 @@ if [ ! -f "$WOW/$MARK" ]; then
   date > "$WOW/$MARK"
   clean_dots
   sync
+  left="$(cd "$WOW" && for f in samples/* beats/*; do [ -e "$f" ] || continue; case "$(basename "$f")" in ._*|"$CTRL"|"$PILOT") ;; *) printf '  %s\n' "$f" ;; esac; done)"
+  [ -z "$left" ] || die "These are still on the WOW, so it would play them instead of the tone and pilot:
+$left"
   say ""
-  say "✓ SCRATCHER mode. Settings changed:"
+  say "✓ SCRATCHER mode. Checked: samples has only the control tone, beats only the pilot. Settings changed:"
   grep -E '^(fader_left|fader_right|delay_strength|reverb_strength)' "$WOW/$SET" | sed 's/^/    /'
 else
   # ================= Scratcher → Normal =================
@@ -110,7 +115,7 @@ else
   rm -f "$WOW/samples/$CTRL" "$WOW/beats/$PILOT"
   for d in samples beats; do
     for f in "$BACKUP/parked/$d"/*; do
-      [ -f "$f" ] || continue
+      [ -e "$f" ] || continue
       mv "$f" "$WOW/$d/" || die "Couldn't move $f back"
     done
   done

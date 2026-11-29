@@ -286,9 +286,8 @@
           <div class="row"><label>Mode</label>
             <div class="seg" id="wowMode"><button data-v="normal">Normal</button><button data-v="liveskratch">LiveSkratch</button></div>
           </div>
-          <div class="row"><label>Park my files</label><button id="wowPark" class="on">on</button></div>
           <div class="calres" id="wowState"></div>
-          <p class="note"><b>LiveSkratch</b> sets your own beats and samples aside on the WOW (in its <code>LiveSkratch/</code> folder), loads the control tone and pilot beat, and sets the fader to cut the pilot beat. <b>Normal</b> puts everything back as it was, with the fader cutting the samples only so the beat always plays. Afterwards, eject the WOW and restart it: it only reads its files at start-up.</p>
+          <p class="note"><b>LiveSkratch</b> sets all your own beats and samples aside on the WOW (in its <code>LiveSkratch/</code> folder), loads the control tone and pilot beat, and sets the fader to cut the pilot beat. <b>Normal</b> puts everything back as it was, with the fader cutting the samples only so the beat always plays. Afterwards, eject the WOW and restart it: it only reads its files at start-up.</p>
         </div>
       </div>
       <div class="card">
@@ -385,7 +384,7 @@ const S = {
   tapeSec: String(store.get('tapeSec', '45')), loopEnds: store.get('loopEnds', 'wrap'), tapeZoom: store.get('tapeZoom', 'zoom'),
   control: store.get('control', 'wow'), tcType: store.get('tcType', '1000'), carrierHz: store.get('carrierHz', 1000), balance: store.get('balance', 1),
   faderStyle: store.get('faderStyle', 'pad'), padMode: store.get('padMode', 'cuts'),
-  tab: store.get('tab', 'scratch'), wowPark: store.get('wowPark', true),
+  tab: store.get('tab', 'scratch'),
 };
 { // input channels by number (0-based), like the iPhone app; migrate the old L / R / L+R choices
   const oc = store.get('ctrlCh', 'L'), ol = store.get('liveCh', 'S');
@@ -1109,7 +1108,8 @@ const HELP = {
     ['WOW setup', [
       ['⏏', 'Choose the WOW drive (once)', 'Plug the WOW into your computer with USB so it shows up as a drive. Press Choose the WOW drive, pick the WOW, and allow Chrome to edit it. Needs Chrome or Edge.'],
       ['⇄', 'Normal ↔ LiveSkratch', 'LiveSkratch mode puts your own beats and samples aside on the WOW, loads the control tone and pilot beat, and sets the fader to cut the pilot. Normal puts everything back, with the fader cutting only the samples so the beat always plays.'],
-      ['↻', 'Then eject and restart', 'Eject the WOW and turn it off and on: it only reads its files when it starts.'],
+      ['↻', 'Then eject and restart', 'When the switch says Done, eject the WOW and turn it off and on: it only reads its files when it starts.'],
+      ['⚠', 'Hear a drum beat?', 'In LiveSkratch mode the WOW should play no beat you can hear (the pilot is a faint 18 kHz tone). A drum beat means your own beats are still on it, and the app will read them as wild platter movement. WOW setup lists anything left over: press Put them aside now, then restart the WOW.'],
     ]],
     ['Gear', [
       ['⚙', 'What your mixer or interface needs', 'Four things. It works without a driver (USB class compliant). It sends each input over USB as its own channel, not just its stereo mix. It has enough inputs: 2 or 3 for a WOW (the tone plus your source), 4 for timecode (left and right plus a stereo source). And it plays LiveSkratch’s output back out, ideally with a way to keep the raw control signal out of your speakers.'],
@@ -1269,6 +1269,11 @@ async function wowRefresh(msg) {
     $('wowState').innerHTML = (msg ? esc(msg) + '<br>' : '') + `Now: <b>${mode === 'normal' ? 'Normal' : 'LiveSkratch'}</b>` +
       (mode === 'liveskratch-mac' ? ' (set by the Mac script)' : '') +
       ` · fader_left = ${esc(getKey(t, 'fader_left'))}, fader_right = ${esc(getKey(t, 'fader_right'))}`;
+    const left = mode === 'normal' ? [] : await wowLeftovers();
+    $('wowState').innerHTML += mode === 'normal' ? '' : left.length
+      ? `<br><span class="calres bad">Other files are still on the WOW, so it plays them instead of the pilot: ${esc(left.slice(0, 4).join(', '))}${left.length > 4 ? '…' : ''}</span> <button id="wowFix">Put them aside now</button>`
+      : '<br><span class="calres good">Only the control tone and the pilot are on the WOW.</span>';
+    const fix = $('wowFix'); if (fix) fix.onclick = () => applyWow('liveskratch');
   } catch (e) { $('wowState').textContent = 'Can’t read the WOW: ' + e.message; }
 }
 async function useWowDir(dir, ask) {
@@ -1283,9 +1288,31 @@ async function useWowDir(dir, ask) {
   try { await idb('readwrite', st => st.put(dir, 'wowDir')); } catch (e) {}
   wowRefresh(); return true;
 }
-async function audioFiles(dir) {
+// Everything in a folder except dot files and LiveSkratch's own tone files: files of any type, and subfolders.
+async function parkable(dir) {
   const out = [];
-  for await (const [name, h] of dir.entries()) if (h.kind === 'file' && !name.startsWith('.') && /\.(wav|mp3)$/i.test(name)) out.push(name);
+  for await (const [name, h] of dir.entries()) if (!name.startsWith('.') && !isOurs(name)) out.push([name, h.kind]);
+  return out;
+}
+// A name not yet used in `dir`: "drums.aif" → "drums 2.aif", so moving never overwrites one of your files.
+async function freeName(dir, name) {
+  const dot = name.lastIndexOf('.'), stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : '';
+  let n = name, i = 2;
+  while (await exists(dir, n) || await exists(dir, n, 'dir')) n = `${stem} ${i++}${ext}`;
+  return n;
+}
+// Move a file or a whole folder into toDir (copy, then delete), keeping both if the name is taken.
+async function moveEntry(fromDir, name, kind, toDir) {
+  const to = await freeName(toDir, name);
+  if (kind === 'file') { await copyFile(fromDir, name, toDir, to); await fromDir.removeEntry(name); return; }
+  const src = await fromDir.getDirectoryHandle(name), dst = await toDir.getDirectoryHandle(to, { create: true });
+  const kids = []; for await (const [n, h] of src.entries()) kids.push([n, h.kind]);
+  for (const [n, k] of kids) await moveEntry(src, n, k, dst);
+  await fromDir.removeEntry(name, { recursive: true });
+}
+async function wowLeftovers() {
+  const out = [];
+  for (const sub of ['samples', 'beats']) for (const [n] of await parkable(await wowDir.getDirectoryHandle(sub))) out.push(sub + '/' + n);
   return out;
 }
 async function cleanDotFiles() {
@@ -1296,19 +1323,18 @@ async function cleanDotFiles() {
 }
 const isOurs = (n) => n === WOW.control || n === WOW.pilot || WOW.legacy.includes(n);
 
-async function toLiveSkratch(park) {
+async function toLiveSkratch() {
   const keep = await wowDir.getDirectoryHandle(WOW.keep, { create: true });
   const samples = await wowDir.getDirectoryHandle('samples'), beats = await wowDir.getDirectoryHandle('beats');
   if ((await wowMode()) === 'normal') await copyFile(wowDir, wowSettings, keep, 'settings-normal.txt');   // never overwrite a Normal backup with LiveSkratch values
-  let parked = 0;
-  if (park) {
-    const pk = await keep.getDirectoryHandle('parked', { create: true });
-    for (const [sub, dir] of [['samples', samples], ['beats', beats]]) {
-      const dst = await pk.getDirectoryHandle(sub, { create: true });
-      for (const n of await audioFiles(dir)) if (!isOurs(n)) { await moveFile(dir, n, dst); parked++; }
-    }
-  }
   for (const n of WOW.legacy) { await tryRemove(samples, n); await tryRemove(beats, n); }
+  // the WOW must hold only the tone and the pilot: put every other file and folder aside
+  let parked = 0;
+  const pk = await keep.getDirectoryHandle('parked', { create: true });
+  for (const [sub, dir] of [['samples', samples], ['beats', beats]]) {
+    const dst = await pk.getDirectoryHandle(sub, { create: true });
+    for (const [n, k] of await parkable(dir)) { await moveEntry(dir, n, k, dst); parked++; }
+  }
   await writeFile(samples, WOW.control, wavBytes(44100, 1, 441000, controlSample));
   await writeFile(beats, WOW.pilot, wavBytes(44100, 2, 441000, pilotSample));
   let t = await readText(wowDir, wowSettings);
@@ -1317,7 +1343,15 @@ async function toLiveSkratch(park) {
   await tryRemove(wowDir, WOW.legacyMarker);
   await writeFile(wowDir, WOW.marker, new Date().toISOString());
   await cleanDotFiles();
-  return parked ? `LiveSkratch mode. Parked ${parked} file${parked === 1 ? '' : 's'} in LiveSkratch/parked on the WOW.` : 'LiveSkratch mode.';
+  // read it back, so a half-done switch says so instead of looking fine
+  const problems = [], left = await wowLeftovers();
+  if (left.length) problems.push('still on the WOW: ' + left.slice(0, 6).join(', ') + (left.length > 6 ? '…' : ''));
+  if (!(await exists(samples, WOW.control))) problems.push('the control tone is missing');
+  if (!(await exists(beats, WOW.pilot))) problems.push('the pilot is missing');
+  const t2 = await readText(wowDir, wowSettings);
+  for (const [k, v] of WOW.liveValues) if (getKey(t2, k) !== v) problems.push(`${k} is ${getKey(t2, k)}, not ${v}`);
+  if (problems.length) throw new Error(problems.join('; ') + '. Press LiveSkratch again to retry.');
+  return 'LiveSkratch mode.' + (parked ? ` Put ${parked} file${parked === 1 ? '' : 's'} of yours aside in LiveSkratch/parked.` : '') + ' Checked: samples has only the control tone, beats only the pilot.';
 }
 async function toNormal() {
   let note = '';
@@ -1336,13 +1370,21 @@ async function toNormal() {
     for (const [sub, dir] of [['samples', samples], ['beats', beats]]) {
       if (!(await exists(pk, sub, 'dir'))) continue;
       const src = await pk.getDirectoryHandle(sub), names = [];
-      for await (const [name, h] of src.entries()) if (h.kind === 'file' && !name.startsWith('.')) names.push(name);
-      for (const n of names) { await moveFile(src, n, dir); restored++; }
+      for await (const [name, h] of src.entries()) if (!name.startsWith('.')) names.push([name, h.kind]);
+      for (const [n, k] of names) { await moveEntry(src, n, k, dir); restored++; }
     }
   }
   await tryRemove(wowDir, WOW.marker); await tryRemove(wowDir, WOW.legacyMarker);
   await cleanDotFiles();
   return 'Normal mode. Restored your settings' + (restored ? ` and ${restored} file${restored === 1 ? '' : 's'}.` : '.') + note;
+}
+// Switch, or re-apply LiveSkratch to put aside files that are still on the WOW.
+async function applyWow(want) {
+  const mode = await wowMode();
+  if (want === 'normal' && mode === 'normal') return wowRefresh();
+  $('wowState').textContent = 'Switching… don’t unplug the WOW.';
+  try { wowRefresh((want === 'normal' ? await toNormal() : await toLiveSkratch()) + ' Done: eject the WOW and turn it off and on (it only reads its files when it starts).'); }
+  catch (err) { wowRefresh('Switch failed: ' + err.message); }
 }
 if (!window.showDirectoryPicker) { $('wowNoFs').hidden = false; $('wowFs').hidden = true; }
 else {
@@ -1355,17 +1397,10 @@ else {
       await useWowDir(dir, true);
     } catch (e) { if (e.name !== 'AbortError') wowRefresh('Couldn’t open that folder: ' + e.message); }
   });
-  $('wowMode').addEventListener('click', async (e) => {
-    const b = e.target.closest('button'); if (!b || !wowDir) return;
-    const want = b.dataset.v, mode = await wowMode();
-    if ((want === 'normal') === (mode === 'normal')) return wowRefresh();
-    $('wowState').textContent = 'Switching… don’t unplug the WOW.';
-    try { wowRefresh((want === 'normal' ? await toNormal() : await toLiveSkratch(S.wowPark)) + ' Now eject the WOW and restart it.'); }
-    catch (err) { wowRefresh('Switch failed: ' + err.message); }
+  $('wowMode').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (b && wowDir) applyWow(b.dataset.v);
   });
-  const parkUI = () => { $('wowPark').textContent = S.wowPark ? 'on' : 'off'; $('wowPark').classList.toggle('on', S.wowPark); };
-  $('wowPark').addEventListener('click', () => { S.wowPark = !S.wowPark; save('wowPark'); parkUI(); });
-  parkUI(); wowRefresh();
+  wowRefresh();
   idb('readonly', st => st.get('wowDir')).then(d => d && useWowDir(d, false)).catch(() => {});
 }
 
