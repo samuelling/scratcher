@@ -1,0 +1,47 @@
+name: iPad screenshots
+
+# App Store iPad screenshots: builds the app for the 13-inch iPad simulator, grants the microphone, and captures the
+# first-time walkthrough and the Scratch screen. 2064 x 2752 PNGs come back as the "ipad-screenshots" artifact.
+on: workflow_dispatch
+
+jobs:
+  shots:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pick a 13-inch iPad simulator
+        id: sim
+        run: |
+          xcrun simctl list devices available | grep -i ipad || true
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          c=[x for r,v in d.items() if 'iOS' in r for x in v if 'iPad Pro 13' in x['name']]
+          print(c[-1]['udid'])")
+          echo "udid=$UDID" >> $GITHUB_OUTPUT
+      - name: Build for the simulator
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project LiveSkratch.xcodeproj -target LiveSkratch -sdk iphonesimulator -configuration Release \
+            SYMROOT=$PWD/build CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS=arm64 build 2>&1 | tail -25
+      - name: Take the screenshots
+        run: |
+          U=${{ steps.sim.outputs.udid }}; B=com.samuelling.liveskratch
+          APP=$(find ios/build -name 'LiveSkratch.app' -maxdepth 3 | head -1)
+          xcrun simctl boot $U || true; xcrun simctl bootstatus $U -b
+          xcrun simctl ui $U appearance dark
+          xcrun simctl status_bar $U override --time 9:41 --dataNetwork wifi --wifiBars 3 --batteryState charged --batteryLevel 100
+          xcrun simctl install $U "$APP"
+          xcrun simctl privacy $U grant microphone $B || true
+          mkdir -p shots
+          xcrun simctl launch $U $B; sleep 12
+          xcrun simctl io $U screenshot shots/ipad_1_walkthrough.png
+          xcrun simctl terminate $U $B || true
+          xcrun simctl spawn $U defaults write $B liveskratch.seenWalkthrough -bool YES
+          xcrun simctl launch $U $B; sleep 12
+          xcrun simctl io $U screenshot shots/ipad_2_scratch.png
+          sips -g pixelWidth -g pixelHeight shots/*.png
+      - uses: actions/upload-artifact@v4
+        with: { name: ipad-screenshots, path: shots }
