@@ -3,8 +3,9 @@
 
 Source: an original take generated for LiveSkratch with ElevenLabs (voice "Jaedon", eleven_v4),
 elevenlabs-take.mp3. No other recording is used. The take only supplies the shape of the
-voice; a channel vocoder (vocode.py) puts it on a low, buzzy sawtooth carrier, the classic
-scratch-record sound.
+voice; a 20-band channel vocoder (vocode.py) puts it on a gritty, mostly-noise carrier, then a
+hard hit, heavy compression and saturation, and a long tail: the classic scratch-record
+"KAAAHHH" and "FRESHHH", made from scratch.
 
 Writes the same 22.05 kHz mono 16-bit samples, base64, to:
   src/stabs.js                  (inlined into index.html by build.py)
@@ -16,42 +17,58 @@ from pathlib import Path
 import numpy as np, scipy.io.wavfile as w, scipy.signal as ss
 here = Path(__file__).parent; root = here.parent.parent
 sys.path.insert(0, str(here))
-from vocode import SR, vocode, fade
+from vocode import SR, vocode, vocode_grit, compress, envelope, fade
 
 wav = Path('/tmp/liveskratch-take.wav')
 subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', str(here / 'elevenlabs-take.mp3'), '-ac', '1', '-ar', str(SR), str(wav)], check=True)
 sr, x = w.read(wav); x = x.astype(float) / 32768
 cut = lambda a, b: x[int(a * SR):int(b * SR)]
 
-# "ahhh": hits hard like the classic: a short "k" click and a breath of air, then the vowel already at full voice
-# with an accent that settles. The vowel is the steady part of the take (0.34-0.84 s), held to ~0.85 s;
-# carrier 118 Hz sliding to 92 Hz over the last 40 %; voiced throughout.
-K_LEVEL = float(sys.argv[1]) if len(sys.argv) > 1 else 0.55     # 0 = hard onset only, no "k"
-def ahhh(k_level, seed=3):
-    rng = np.random.default_rng(seed)
-    mod = cut(0.34, 0.84); st = 1.7; n = int(len(mod) * st); t = np.arange(n) / SR; T = n / SR
-    f0 = 118 - 26 * np.clip((t - 0.6 * T) / (0.4 * T), 0, 1) ** 1.5
-    vowel = vocode(mod, f0, stretch=st, sib=0.0, noise_mix=0.08)
-    vowel *= np.minimum(1, t / 0.004) * (0.8 + 0.45 * np.exp(-t / 0.08)) / 1.25     # instant onset, accent that settles
-    lead = int(0.032 * SR) if k_level > 0 else 0                                    # the "k" comes just before the vowel
-    out = np.zeros(lead + n); out[lead:] = vowel
-    if k_level > 0:
-        kb = int(0.014 * SR); tk = np.arange(kb) / SR                               # burst: velar "k", 1.5-4 kHz
-        burst = ss.sosfilt(ss.butter(2, [1500, 4000], 'bandpass', fs=SR, output='sos'), rng.uniform(-1, 1, kb))
-        burst *= np.minimum(1, tk / 0.0008) * np.exp(-tk / 0.005)
-        out[:kb] += k_level * burst / np.max(np.abs(burst))
-        na = int(0.05 * SR); ta = np.arange(na) / SR                                # aspiration: air through the vowel's shape
-        asp = ss.sosfilt(ss.butter(2, [700, 3200], 'bandpass', fs=SR, output='sos'), rng.uniform(-1, 1, na))
-        asp *= np.clip((ta - 0.006) / 0.006, 0, 1) * np.exp(-ta / 0.018)
-        out[:na] += 0.35 * k_level * asp / np.max(np.abs(asp))
-    return fade(out / np.max(np.abs(out)), 0.0005, 0.15)
+# The classic scratch "ahhh" is less a voice than a percussive, gritty, hyper-compressed "KAAAHHH" with a long tail:
+# a vocoder with a mostly noise carrier, a hard consonant hit, a slammed body, and a tail that goes from AAA to HHH.
+def kahhh(noise=0.75, length=1.6, k=0.9, reverb=0.0, sat=2.5, seed=5):
+    rng=np.random.default_rng(seed)
+    mod=cut(0.34,0.84); st=length/0.5; n=int(len(mod)*st); t=np.arange(n)/SR; T=n/SR
+    f0=110-22*np.clip((t-0.55*T)/(0.45*T),0,1)
+    bw=lambda tt,fc: np.clip(1-np.clip((tt-0.45*T)/(0.5*T),0,1)*(1.0 if fc<2500 else 0.35),0,1)   # AAA -> HHH
+    v=vocode_grit(mod,f0,stretch=st,noise=noise,band_weight=bw,seed=seed)
+    kb=int(0.018*SR); tk=np.arange(kb)/SR
+    burst=ss.sosfilt(ss.butter(2,[1200,5000],'bandpass',fs=SR,output='sos'),rng.uniform(-1,1,kb))*np.exp(-tk/0.007)
+    v[:kb]+=k*burst/np.max(np.abs(burst))                                    # the K, straight into the vowel
+    y=compress(v,drive=1.5)
+    b=y[int(0.06*SR):int(0.5*SR)]; y/=3*np.sqrt(np.mean(b**2))               # drive set by the body, not the K's peak
+    y=np.tanh(sat*y)/np.tanh(sat)                                            # slammed: dense, loud body
+    y*=(1+0.75*np.exp(-t/0.045))*np.minimum(1,t/0.0015)                       # then the hit, punching above it
+    y=ss.sosfilt(ss.butter(2,7500,fs=SR,output='sos'),y)                      # early-80s vocoder top end
+    y*=np.where(t<0.4*T,1.0,np.exp(-(t-0.4*T)/(0.28*T)))                       # long tail
+    if reverb>0:
+        L=int(0.7*SR); ir=rng.standard_normal(L)*np.exp(-np.arange(L)/SR/0.12); ir=ss.sosfilt(ss.butter(2,[300,6000],'bandpass',fs=SR,output='sos'),ir)
+        wet=ss.fftconvolve(y,ir)[:len(y)]; y=y+reverb*wet/np.max(np.abs(wet))
+    return fade(y/np.max(np.abs(y)),0.0003,0.08)
+
+def fresh(seg, noise=0.6, sh_len=0.55, sat=2.5, seed=7):
+    a,b=seg; m_=cut(a,b)
+    hi=envelope(ss.sosfilt(ss.butter(4,3000,'highpass',fs=SR,output='sos'),m_),30); al=envelope(m_,30)+1e-6
+    idx=np.where((hi/al>0.6)&(np.arange(len(m_))>0.15*SR))[0]; sh0=idx[0] if len(idx) else int(0.3*SR)
+    head=m_[:sh0]; sh=m_[sh0:]; st=sh_len/(len(sh)/SR)
+    vh=vocode_grit(head,np.full(len(head),112.0),noise=noise,seed=seed)
+    vs=vocode_grit(sh,np.full(int(len(sh)*st)+2,112.0),stretch=st,noise=1.0,seed=seed+1)
+    top=ss.sosfilt(ss.butter(4,5000,'highpass',fs=SR,output='sos'),m_)
+    y=np.concatenate([vh,vs*0.8]); y[:len(head)]+=0.5*top[:len(head)]/np.max(np.abs(top))
+    y=compress(y,thr_db=-28,ratio=10,drive=1.5)
+    t=np.arange(len(y))/SR; hs=len(head)/SR
+    b=y[:int(hs*SR)]; y/=3*np.sqrt(np.mean(b**2))
+    y=np.tanh(sat*y)/np.tanh(sat); y*=1+0.5*np.exp(-t/0.04)
+    y=ss.sosfilt(ss.butter(2,9000,fs=SR,output='sos'),y)
+    y*=np.where(t<hs+0.15,1,np.exp(-(t-hs-0.15)/0.2))                         # long "sh" tail
+    return fade(y/np.max(np.abs(y)),0.0005,0.06)
+
 def main():
-    ahh = ahhh(K_LEVEL)
-    # two different "fresh" takes, carrier 112 Hz; noise carrier and the voice's own top end for the f and sh
-    fresh = [fade(vocode(m, np.full(len(m), 112.0), sib=0.6), 0.002, 0.04) for m in (cut(4.36, 4.92), cut(5.60, 6.16))]
+    ahh = kahhh(noise=0.75)                                    # 75 % noise carrier, 25 % buzz for body
+    fr = [fresh((4.36, 4.92)), fresh((5.60, 6.16), seed=9)]   # two takes, each with a long "sh" tail
 
     OUT = 22050
-    parts = [ss.resample_poly(p, 1, 2) for p in [ahh] + fresh]
+    parts = [ss.resample_poly(p, 1, 2) for p in [ahh] + fr]
     parts = [np.round(p / np.max(np.abs(p)) * 32000).astype('<i2') for p in parts]
     offsets, pos = [], 0
     for p in parts: offsets.append((pos, len(p))); pos += len(p)

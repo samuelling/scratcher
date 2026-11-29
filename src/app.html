@@ -543,7 +543,7 @@ function chanUI() {
   const few = (n) => n <= 2 ? ' If your interface has more inputs, this browser may only be passing the first two: use Chrome or Firefox, send the sources to inputs 1–2, or use the iPhone app.' : '';
   $('ctrlNote').textContent = sim ? 'Drag the platter on the Scratch tab. No deck needed.'
     : `${chans.ctrl} channel${chans.ctrl > 1 ? 's' : ''} from this device.` + (tc ? ' Pick the timecode deck’s left and right.' : ' The WOW is mono: pick the one input it’s on.') + few(chans.ctrl);
-  $('liveNote').textContent = fileish ? (S.liveDev === 'test' ? 'A built-in 120 bpm loop with “ahhh” and “fresh” stabs, so you can practise without other gear.' : 'Any audio file, played on a loop.')
+  $('liveNote').textContent = fileish ? (S.liveDev === 'test' ? 'A built-in 120 bpm loop with vocoded “ahhh” and “fresh” stabs, so you can practise without other gear.' : 'Any audio file, played on a loop.')
     : `${chans.live} channel${chans.live > 1 ? 's' : ''} from this device. For a mono source, pick the same input for L and R.` + few(chans.live);
 }
 for (const [id, key] of [['ctrlA', 'ctrlA'], ['ctrlB', 'ctrlB'], ['liveL', 'liveL'], ['liveR', 'liveR']]) {
@@ -1027,17 +1027,17 @@ $('pilotBtn').addEventListener('click', () => {
   wavDownload('00-liveskratch-pilot.wav', sr, 2, sr * 10, pilotSample);
 });
 
-// ---------- built-in test loop: 4 s at 120 bpm, kick / snare / hats / bass, and vocoded "ahhh" and "fresh" stabs ----------
+// ---------- built-in test loop: 8 s at 120 bpm, kick / snare / hats / bass, and vocoded "ahhh" and "fresh" stabs ----------
 // Same as the iPhone app's TestLoop.synthetic: drums and bass synthesised here; the voice stabs come from src/stabs.js (tools/voice).
 async function renderTestLoop(sr) {
-  const frames = Math.floor(4 * sr), L = new Float32Array(frames), R = new Float32Array(frames), beat = sr / 2;
+  const frames = Math.floor(8 * sr), L = new Float32Array(frames), R = new Float32Array(frames), beat = sr / 2;   // 4 bars at 120 bpm
   let seed = 99;
   const noise = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 2147483648 - 1; };
   const add = (i, l, r) => { if (i >= 0 && i < frames) { L[i] += l; R[i] += r; } };
   const notes = [55, 55, 65.4, 49, 55, 55, 73.4, 65.4];
-  for (let b = 0; b < 8; b++) {
+  for (let b = 0; b < 16; b++) {
     const s0 = Math.floor(b * beat);
-    if (b % 2 === 0 || b === 7) { let ph = 0;                                   // kick
+    if (b % 2 === 0 || b % 8 === 7) { let ph = 0;                                   // kick
       for (let k = 0; k < Math.floor(0.35 * sr); k++) { const t = k / sr; ph += 2 * Math.PI * (48 + 110 * Math.exp(-t * 30)) / sr;
         const v = 0.6 * Math.sin(ph) * Math.exp(-t * 7); add(s0 + k, v, v); } }
     if (b % 2 === 1) for (let k = 0; k < Math.floor(0.25 * sr); k++) { const t = k / sr;   // snare
@@ -1046,7 +1046,7 @@ async function renderTestLoop(sr) {
       for (let k = 0; k < Math.floor(0.05 * sr); k++) { const t = k / sr, v = 0.12 * noise() * Math.exp(-t * 90);
         add(hs + k, v * (h === 0 ? 1 : 0.6), v * (h === 0 ? 0.6 : 1)); } }
     let ph = 0;                                                                // bass
-    for (let k = 0; k < Math.floor(beat * 0.9); k++) { const t = k / sr; ph += 2 * Math.PI * notes[b] / sr;
+    for (let k = 0; k < Math.floor(beat * 0.9); k++) { const t = k / sr; ph += 2 * Math.PI * notes[b % 8] / sr;
       const v = 0.22 * Math.tanh(2.5 * Math.sin(ph)) * Math.exp(-t * 2.5); add(s0 + k, v, v); }
   }
   // vocoded "ahhh" and "fresh" (tools/voice/make_stabs.py): an original voice take on a low sawtooth carrier
@@ -1058,8 +1058,9 @@ async function renderTestLoop(sr) {
     }
   };
   const pickup = Math.floor(0.06 * sr);   // "fresh" starts just before the beat so its vowel lands on it
-  stab(0, STABS.parts.ahhh, 0.55); stab(Math.floor(4 * beat), STABS.parts.ahhh, 0.55);
-  stab(Math.floor(2 * beat) - pickup, STABS.parts.fresh1, 0.5); stab(Math.floor(6 * beat) - pickup, STABS.parts.fresh2, 0.5);
+  // one stab per bar, so the long tails ring out: KAAAHHH · FRESHHH · KAAAHHH · FRESHHH
+  stab(0, STABS.parts.ahhh, 0.6); stab(Math.floor(8 * beat), STABS.parts.ahhh, 0.6);
+  stab(Math.floor(4 * beat) - pickup, STABS.parts.fresh1, 0.55); stab(Math.floor(12 * beat) - pickup, STABS.parts.fresh2, 0.55);
   let pk = 0; for (let i = 0; i < frames; i++) pk = Math.max(pk, Math.abs(L[i]), Math.abs(R[i]));
   if (pk > 0.9) { const g = 0.9 / pk; for (let i = 0; i < frames; i++) { L[i] *= g; R[i] *= g; } }
   const buf = new AudioBuffer({ numberOfChannels: 2, length: frames, sampleRate: sr });

@@ -43,3 +43,32 @@ def vocode(mod, f0, stretch=1.0, sib=0.5, noise_mix=0.9, seed=1):
 def fade(x, a=0.004, b=0.03):
     na, nb = int(a * SR), int(b * SR); x = x.copy()
     x[:na] *= np.linspace(0, 1, na); x[-nb:] *= np.linspace(1, 0, nb); return x
+
+
+# ---- the gritty, hyper-compressed version (closer to the classic scratch "ahh"/"fresh") ----
+def vocode_grit(mod, f0, stretch=1.0, noise=0.75, band_weight=None, seed=1, nb=20):
+    """Noise-led carrier (noise share `noise`, rest sawtooth); band_weight(t_array, centre_hz) -> gain over time."""
+    rng = np.random.default_rng(seed)
+    n = int(len(mod) * stretch); t_src = np.linspace(0, len(mod) - 1, n); t = np.arange(n) / SR
+    car_saw = saw(f0[:n]); car_noise = rng.uniform(-1, 1, n) * 1.7
+    out = np.zeros(n)
+    for lo, hi in bands(nb):
+        s = bp(lo, hi)
+        env = np.interp(t_src, np.arange(len(mod)), envelope(ss.sosfilt(s, mod), 80))
+        w = band_weight(t, np.sqrt(lo * hi)) if band_weight else 1.0
+        out += (ss.sosfilt(s, car_noise) * noise + ss.sosfilt(s, car_saw) * (1 - noise)) * env * w
+    return out / (np.max(np.abs(out)) + 1e-9)
+
+def compress(x, thr_db=-30, ratio=12, att=0.001, rel=0.06, drive=2.2):
+    """Fast, heavy compression then tanh saturation: dense and loud, like a slammed broadcast chain."""
+    a, r = np.exp(-1 / (att * SR)), np.exp(-1 / (rel * SR))
+    env = np.zeros_like(x); e = 0.0
+    ax = np.abs(x)
+    for i in range(len(x)):
+        c = a if ax[i] > e else r
+        e = c * e + (1 - c) * ax[i]; env[i] = e
+    thr = 10 ** (thr_db / 20)
+    g = np.where(env > thr, (thr / np.maximum(env, 1e-9)) ** (1 - 1 / ratio), 1.0)
+    y = x * g; y /= np.max(np.abs(y)) + 1e-9
+    y = np.tanh(drive * y) / np.tanh(drive)
+    return y

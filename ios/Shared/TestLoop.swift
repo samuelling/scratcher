@@ -1,7 +1,7 @@
 import Foundation
 
 /// The default live source when nothing is plugged in: a stereo loop played round and round.
-/// Either the user's own file (see LoopLoader) or a 4 s, 120 bpm loop synthesised at launch: kick / snare / hats,
+/// Either the user's own file (see LoopLoader) or an 8 s, 120 bpm loop synthesised at launch: kick / snare / hats,
 /// a bass line, and vocoded "ahhh" and "fresh" stabs (an original voice take on a sawtooth carrier, VoiceStabs.swift).
 final class TestLoop {
     let frames: Int
@@ -11,15 +11,15 @@ final class TestLoop {
     init(frames: Int, data: UnsafeMutablePointer<Float>, name: String) { self.frames = frames; self.data = data; self.name = name }
 
     static func synthetic(sampleRate sr: Double) -> TestLoop {
-        let frames = Int(4 * sr)
+        let frames = Int(8 * sr)   // 4 bars at 120 bpm
         let data = UnsafeMutablePointer<Float>.allocate(capacity: frames * 2); data.initialize(repeating: 0, count: frames * 2)
         let beat = sr / 2   // 120 bpm
         var seed: UInt32 = 99
         func noise() -> Double { seed = seed &* 1664525 &+ 1013904223; return Double(seed) / 2147483648 - 1 }
         func add(_ i: Int, _ l: Double, _ r: Double) { if i >= 0 && i < frames { data[2 * i] += Float(l); data[2 * i + 1] += Float(r) } }
-        for b in 0..<8 {
+        for b in 0..<16 {
             let s0 = Int(Double(b) * beat)
-            if b % 2 == 0 || b == 7 {   // kick
+            if b % 2 == 0 || b % 8 == 7 {   // kick
                 var ph = 0.0
                 for k in 0..<Int(0.35 * sr) { let t = Double(k) / sr
                     ph += 2 * .pi * (48 + 110 * exp(-t * 30)) / sr
@@ -37,7 +37,7 @@ final class TestLoop {
             let notes = [55.0, 55, 65.4, 49, 55, 55, 73.4, 65.4]   // bass
             var ph = 0.0
             for k in 0..<Int(beat * 0.9) { let t = Double(k) / sr
-                ph += 2 * .pi * notes[b] / sr
+                ph += 2 * .pi * notes[b % 8] / sr
                 let v = 0.22 * tanh(2.5 * sin(ph)) * exp(-t * 2.5); add(s0 + k, v, v) }
         }
         // vocoded "ahhh" and "fresh" (tools/voice/make_stabs.py): an original voice take on a low sawtooth carrier
@@ -52,8 +52,9 @@ final class TestLoop {
             }
         }
         let pickup = Int(0.06 * sr)   // "fresh" starts just before the beat so its vowel lands on it
-        stab(0, VoiceStabs.ahhh, 0.55); stab(Int(4 * beat), VoiceStabs.ahhh, 0.55)
-        stab(Int(2 * beat) - pickup, VoiceStabs.fresh1, 0.5); stab(Int(6 * beat) - pickup, VoiceStabs.fresh2, 0.5)
+        // one stab per bar, so the long tails ring out: KAAAHHH · FRESHHH · KAAAHHH · FRESHHH
+        stab(0, VoiceStabs.ahhh, 0.6); stab(Int(8 * beat), VoiceStabs.ahhh, 0.6)
+        stab(Int(4 * beat) - pickup, VoiceStabs.fresh1, 0.55); stab(Int(12 * beat) - pickup, VoiceStabs.fresh2, 0.55)
         var pk: Float = 0
         for i in 0..<(frames * 2) { pk = max(pk, abs(data[i])) }
         if pk > 0.9 { let g = 0.9 / pk; for i in 0..<(frames * 2) { data[i] *= g } }
