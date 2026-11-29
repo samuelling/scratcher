@@ -2,7 +2,7 @@ import Foundation
 
 /// The default live source when nothing is plugged in: a stereo loop played round and round.
 /// Either the user's own file (see LoopLoader) or a 4 s, 120 bpm loop synthesised at launch: kick / snare / hats,
-/// a bass line, and formant-voice "ahhh" and "fresh" stabs, synthesised from scratch (no samples).
+/// a bass line, and vocoded "ahhh" and "fresh" stabs (an original voice take on a sawtooth carrier, VoiceStabs.swift).
 final class TestLoop {
     let frames: Int
     let data: UnsafeMutablePointer<Float>   // interleaved L/R
@@ -40,48 +40,20 @@ final class TestLoop {
                 ph += 2 * .pi * notes[b] / sr
                 let v = 0.22 * tanh(2.5 * sin(ph)) * exp(-t * 2.5); add(s0 + k, v, v) }
         }
-        // a voiced source (sawtooth at f0 with vibrato) through two resonators: the formants make the vowel
-        func voice(at s0: Int, dur: Double, f0: Double, gain: Double, formants: (Double) -> (Double, Double), env: (Double) -> Double) {
-            var ph = 0.0, b1 = 0.0, b2 = 0.0, c1 = 0.0, c2 = 0.0
-            var buf = [Double](repeating: 0, count: Int(dur * sr))
-            let r = 0.993
-            for k in 0..<Int(dur * sr) { let t = Double(k) / sr
-                ph += 2 * .pi * f0 * (1 + 0.03 * sin(2 * .pi * 5.5 * t)) / sr
-                let src = ph.truncatingRemainder(dividingBy: 2 * .pi) / .pi - 1
-                let (f1, f2) = formants(t)
-                let w1 = 2 * Double.pi * f1 / sr, w2 = 2 * Double.pi * f2 / sr
-                let y1 = src + 2 * r * cos(w1) * b1 - r * r * b2; b2 = b1; b1 = y1
-                let y2 = src + 2 * r * cos(w2) * c1 - r * r * c2; c2 = c1; c1 = y2
-                buf[k] = (y1 + 0.6 * y2) * env(t) }
-            let pk = buf.reduce(0) { max($0, abs($1)) }
-            for k in 0..<buf.count { let v = buf[k] * gain / max(pk, 1e-9); add(s0 + k, v, v) }   // gain = peak level
+        // vocoded "ahhh" and "fresh" (tools/voice/make_stabs.py): an original voice take on a low sawtooth carrier
+        let pcm = VoiceStabs.samples, step = VoiceStabs.sampleRate / sr
+        func stab(_ s0: Int, _ part: (Int, Int), _ gain: Double) {
+            let (o, n) = part
+            guard o + n <= pcm.count else { return }
+            for k in 0..<max(0, Int(Double(n - 1) / step)) {   // reads pcm[o + i + 1], so stop one sample short
+                let p = Double(k) * step, i = Int(p), f = p - Double(i)
+                let v = gain * (Double(pcm[o + i]) * (1 - f) + Double(pcm[o + i + 1]) * f) / 32768
+                add(s0 + k, v, v)
+            }
         }
-        /// band of noise around fc (fricatives: "f" ≈ 6 kHz wide, "sh" ≈ 2.8 kHz)
-        func hiss(at s0: Int, dur: Double, fc: Double, gain: Double, env: (Double) -> Double) {
-            var b1 = 0.0, b2 = 0.0
-            var buf = [Double](repeating: 0, count: Int(dur * sr))
-            let r = 0.9, w = 2 * Double.pi * min(fc, 0.45 * sr) / sr
-            for k in 0..<Int(dur * sr) { let t = Double(k) / sr
-                let y = noise() + 2 * r * cos(w) * b1 - r * r * b2; b2 = b1; b1 = y
-                buf[k] = y * env(t) }
-            let pk = buf.reduce(0) { max($0, abs($1)) }
-            for k in 0..<buf.count { let v = buf[k] * gain / max(pk, 1e-9); add(s0 + k, v * 0.95, v) }
-        }
-        // "ahhh" on beats 1 and 5
-        for b in [0.0, 4.0] {
-            voice(at: Int(b * beat), dur: 0.7, f0: 210, gain: 0.55, formants: { _ in (780, 1180) },
-                  env: { t in min(1, t * 40) * exp(-t * 2.6) })
-        }
-        // "fresh" on beats 3 and 7: f → r → e → sh
-        for b in [2.0, 6.0] {
-            let s0 = Int(b * beat)
-            hiss(at: s0, dur: 0.07, fc: 6000, gain: 0.12, env: { t in sin(.pi * t / 0.07) })
-            voice(at: s0 + Int(0.05 * sr), dur: 0.2, f0: 190, gain: 0.5,
-                  formants: { t in let u = min(1, t / 0.07); return (380 + 170 * u, 1250 + 650 * u) },   // "r" glides into "e"
-                  env: { t in min(1, t * 60) * (t < 0.15 ? 1 : max(0, 1 - (t - 0.15) / 0.05)) })
-            hiss(at: s0 + Int(0.22 * sr), dur: 0.32, fc: 2800, gain: 0.3,
-                 env: { t in min(1, t * 30) * exp(-t * 6) })
-        }
+        let pickup = Int(0.06 * sr)   // "fresh" starts just before the beat so its vowel lands on it
+        stab(0, VoiceStabs.ahhh, 0.55); stab(Int(4 * beat), VoiceStabs.ahhh, 0.55)
+        stab(Int(2 * beat) - pickup, VoiceStabs.fresh1, 0.5); stab(Int(6 * beat) - pickup, VoiceStabs.fresh2, 0.5)
         var pk: Float = 0
         for i in 0..<(frames * 2) { pk = max(pk, abs(data[i])) }
         if pk > 0.9 { let g = 0.9 / pk; for i in 0..<(frames * 2) { data[i] *= g } }

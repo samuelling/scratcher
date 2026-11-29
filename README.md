@@ -113,7 +113,7 @@ The on-screen fader is a tap pad by default, like a PT01's cut switch (touch cut
 
 Open `ios/LiveSkratch.xcodeproj` in Xcode 16+, pick your iPad, and press Run. Two targets:
 
-- **LiveSkratch**, the app. Pick the WOW's input channel, the live audio channel(s) and the output pair under *Audio routing*. With nothing plugged in it scratches a built-in loop (synthesised "ahhh" and "fresh" stabs over a beat); *Load loop…* swaps in any audio file and keeps it as the default.
+- **LiveSkratch**, the app. Pick the WOW's input channel, the live audio channel(s) and the output pair under *Audio routing*. With nothing plugged in it scratches a built-in loop (vocoded "ahhh" and "fresh" stabs over a beat); *Load loop…* swaps in any audio file and keeps it as the default.
 - **LiveSkratchAU**, an AUv3 effect ("Sam Ling: LiveSkratch"). In AUM, make a stereo channel from two interface inputs, the WOW on the left and the live audio on the right, and insert LiveSkratch. Crossfader, cut, freeze, jump-to-live, gain and source are host parameters you can map to MIDI.
 
 **WOW setup without Terminal.** Plug the WOW into the iPad, open *WOW setup*, choose the WOW's drive in Files once, then flip *Normal / LiveSkratch*. The switch edits `wow_settings.txt` (keeping its alignment and line endings), swaps the tone files in, and parks all your own beats and samples (any file type, and subfolders) in a `LiveSkratch/` folder on the WOW, then reads the WOW back to check only the tone and pilot are left, with a backup of your settings, so switching back works from any device. It also recognises a WOW switched by `wow/scratcher-mode.command`.
@@ -123,3 +123,7 @@ Layout: `ios/Core` is the DSP (a line-for-line port of `src/dsp.js` and `src/wor
 ```
 swiftc -O ios/Core/*.swift ios/Tests/main.swift -o /tmp/liveskratch-tests && /tmp/liveskratch-tests
 ```
+
+### The built-in "ahhh" and "fresh"
+
+The stabs in the built-in loop are made the way the classic scratch-record ones were, but from nothing of anyone else's: an original voice take generated for LiveSkratch with ElevenLabs (`tools/voice/elevenlabs-take.mp3`) supplies only the shape of the voice, and a 20-band channel vocoder (`tools/voice/vocode.py`) puts it on a low sawtooth carrier, 118 Hz sliding down to 92 Hz on the "ahhh", with a noise carrier and the voice's own top end for the "f" and "sh" of "fresh". `python3 tools/voice/make_stabs.py` rebuilds `src/stabs.js` (web) and `ios/Shared/VoiceStabs.swift` (app and plugin) from it; then run `python3 build.py`.
