@@ -179,8 +179,12 @@ final class ScratcherModel: ObservableObject {
     func setSimMotor(_ on: Bool) { host?.processor.simMotor = on }
     func setSimFader(_ v: Double) { host?.processor.simFader = v }
 
+    /// Settings from before a calibration, put back if it fails: a failed one must not leave you uncalibrated and ungated.
+    private var preCal: ScratcherSettings? = nil
+
     func calibrate() {
         guard let host else { return }
+        if calOK != nil || preCal == nil { preCal = settings }   // not mid-calibration: remember what to fall back to
         var s = settings; s.calib = 1; s.flip = false; s.calibrated = false; settings = s   // measure from nominal, ungated
         calMessage = "Listening for 1.5 s… motor on, hands off"; calOK = nil
         host.processor.calibrateRequests += 1
@@ -190,7 +194,7 @@ final class ScratcherModel: ObservableObject {
             calMessage = settings.controlSignal == .timecode
                 ? "No steady timecode: check both timecode inputs and that the record or file is playing at normal speed."
                 : "No steady control tone: check the input channel, the tone is playing, and the WOW meter is moving."
-            calOK = false; return
+            failCalibration(); return
         }
         let src = settings.controlSignal == .timecode ? "the deck" : "the WOW"
         if c.spread > 0.12 {   // too quiet a control signal is the usual cause: hiss and bleed swamp the tone
@@ -199,13 +203,13 @@ final class ScratcherModel: ObservableObject {
                          c.spread * 50, 20 * log10(max(1e-6, c.env)), src)
                 : String(format: "Speed unsteady (±%.0f%%): hands off the platter and try again. If it keeps happening, turn %@'s volume up and make sure nothing else is mixed into its input.",
                          c.spread * 50, src)
-            calOK = false; return
+            failCalibration(); return
         }
         var s = settings
         if s.controlSignal == .timecode {
             // speed was measured against the carrier we assumed: the true carrier is that much faster or slower
             guard c.speed > 0.3 && c.speed < 4 else {
-                calMessage = "That doesn't look like timecode at 1 to 2 kHz: check both timecode inputs and that the record or file is playing."; calOK = false; return
+                calMessage = "That doesn't look like timecode at 1 to 2 kHz: check both timecode inputs and that the record or file is playing."; failCalibration(); return
             }
             s.carrierHz *= c.speed
             s.balance = min(4, max(0.25, c.balance))
@@ -216,14 +220,19 @@ final class ScratcherModel: ObservableObject {
         if c.dir < 0 { s.flip = true }
         if s.wowRead == .pilot && s.controlSignal != .timecode {   // only a WOW carries the pilot
             guard c.pilotHz > 12000, c.pilotHz < 23000, c.pilotAmp > 0.003 else {
-                calMessage = "Control tone OK, but no pilot above 12 kHz: is the pilot beat playing and the WOW fader open?"; calOK = false; return
+                calMessage = "Control tone OK, but no pilot above 12 kHz: is the pilot beat playing and the WOW fader open?"; failCalibration(); return
             }
             s.pilotHz = c.pilotHz; s.pilotRef = c.pilotAmp
         }
         s.calibrated = true
         settings = s
+        preCal = nil
         calMessage = Self.describe(s); calOK = true
         if c.env < 0.05 { calMessage += " · quiet: turn \(src) up for steadier tracking" }
+    }
+    private func failCalibration() {
+        calOK = false
+        if let p = preCal { settings = p; preCal = nil }   // back to the last good calibration
     }
     static func describe(_ s: ScratcherSettings) -> String {
         var t = s.controlSignal == .timecode

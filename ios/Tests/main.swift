@@ -198,5 +198,34 @@ do {
     check(g.lag >= 0 && g.lag / sr <= 10, "Loop/wrap: the needle wraps round the whole tape")
 }
 
+print("== gate: a stopped platter with hiss reads 0, slow scratches still track")
+do {
+    let p = Processor(sr: SR); p.wowRead = .pilot
+    let blk = 256, out = UnsafeMutablePointer<Float>.allocate(capacity: blk), out2 = UnsafeMutablePointer<Float>.allocate(capacity: blk)
+    let c = UnsafeMutablePointer<Float>.allocate(capacity: blk)
+    var theta = 0.0, n = 0
+    func run(_ seconds: Double, speed: Double, hiss: Double) -> Double {
+        var sum = 0.0, k = 0
+        for _ in 0..<Int(seconds * SR / Double(blk)) {
+            for i in 0..<blk {
+                theta += 2 * .pi * Tone.f0 * speed / SR; n += 1
+                c[i] = Float(0.3 * Tone.sample(theta) + 0.2 * sin(2 * .pi * pilotHz * Double(n) / SR) + hiss * Double.random(in: -1...1))
+            }
+            p.render(frames: blk, ctrl: c, liveL: nil, liveR: nil, outL: out, outR: out2)
+            sum += abs(p.state.v); k += 1
+        }
+        return sum / Double(k)
+    }
+    p.calibrateRequests += 1; _ = run(2, speed: 1, hiss: 0)
+    p.toneRef = p.calibration?.env ?? 0
+    _ = run(0.5, speed: 0, hiss: 0.02)
+    let still = run(2, speed: 0, hiss: 0.02)          // WOW turned up (tone peaks -10 dBFS), hiss -34 dBFS: the old 10 % gate let this through
+    _ = run(0.5, speed: 0.01, hiss: 0.01)
+    let slow = run(2, speed: 0.01, hiss: 0.01)
+    print(String(format: "  stopped with hiss: |v| %.4f   slow 0.01x: |v| %.4f", still, slow))
+    check(still < 0.001, "stopped platter with hiss reads 0")
+    check(abs(slow - 0.01) < 0.002, "a 0.01x scratch still tracks")
+}
+
 print(failures == 0 ? "\nALL PASS" : "\n\(failures) FAILURE(S)")
 exit(failures == 0 ? 0 : 1)

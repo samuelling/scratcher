@@ -14,7 +14,7 @@ class FlutterProcessor extends AudioWorkletProcessor {
     this.pilotGain = (f) => this.pilot.lnGain(f);
     this.eng = new ScratchEngine(sr, 45);
     this.faderMode = 'wow';
-    this.userGate = 0.0015; this.toneRef = 0;   // gate = max(user gate, 10% of calibrated tone level)
+    this.userGate = 0.0015; this.toneRef = 0;   // gate = max(user gate, 20% (−14 dB) of calibrated tone level: the tone dips only to 35%)
     this.refLevel = 0.3;
     this.faderLo = 0.08; this.faderHi = 0.45;
     this.softCut = 1;
@@ -45,7 +45,7 @@ class FlutterProcessor extends AudioWorkletProcessor {
         if ('faderHi' in m) this.faderHi = m.faderHi;
         if ('gate' in m) this.userGate = m.gate;
         if ('toneRef' in m) this.toneRef = m.toneRef;
-        if ('gate' in m || 'toneRef' in m) d.gate = this.quad.gate = Math.max(this.userGate, 0.1 * this.toneRef);
+        if ('gate' in m || 'toneRef' in m) d.gate = this.quad.gate = Math.max(this.userGate, 0.2 * this.toneRef);
         if ('flip' in m) d.flip = this.quad.flip = m.flip;
         if ('control' in m) this.control = m.control;
         if ('carrierHz' in m) this.quad.carrierHz = m.carrierHz;

@@ -403,6 +403,7 @@ let ctrlSrcNodes = [], liveSrcNodes = [];
 let testBuffer = null, fileBuffer = null;
 let st = { v: 0, lag: 0, pos: 0, gain: 0, locked: false, frozen: false, active: false, dir: 1, env: 0, ctrlPk: 0, livePk: 0, outPk: 0, loopLen: 0 };
 let F0 = 1500;
+let preCal = null;   // calibration values from before a calibration, restored if it fails
 
 // ---------- audio graph ----------
 async function start() {
@@ -633,16 +634,18 @@ function onMsg(m) {
     $('recRes').textContent = 'saved liveskratch-diagnostic.wav'; $('recBtn').disabled = false;
   } else if (m.type === 'calibrated') {
     const el = $('calRes');
-    if (m.activeFrac < 0.9 || m.speed <= 0) { el.textContent = 'No steady control tone — check routing, balance knob, and that the tone is playing.'; el.className = 'calres bad'; return; }
-    if (m.spread > 0.12) { el.textContent = unsteadyMsg(m.spread, m.env); el.className = 'calres bad'; return; }
+    // a failed calibration puts the last good one back, so you're never left uncalibrated and ungated
+    const fail = (msg) => { el.textContent = msg; el.className = 'calres bad'; if (preCal) Object.assign(S, preCal); sendAllParams(); };
+    if (m.activeFrac < 0.9 || m.speed <= 0) { fail('No steady control tone — check routing, balance knob, and that the tone is playing.'); return; }
+    if (m.spread > 0.12) { fail(unsteadyMsg(m.spread, m.env)); return; }
     if (S.control === 'timecode') {
-      if (m.speed < 0.3 || m.speed > 4) { el.textContent = 'That does not look like 1–2 kHz timecode — check both timecode channels and that it is playing.'; el.className = 'calres bad'; return; }
+      if (m.speed < 0.3 || m.speed > 4) { fail('That does not look like 1–2 kHz timecode — check both timecode channels and that it is playing.'); return; }
       S.carrierHz *= m.speed; S.balance = Math.min(4, Math.max(0.25, m.balance)); save('carrierHz'); save('balance');
     } else S.calib = m.speed;
     S.refLevel = m.env;
     if (S.wowRead === 'pilot' && S.control !== 'timecode') {   // only a WOW carries the pilot
       if (m.pilot.hz < 12000 || m.pilot.hz > 23000 || m.pilot.amp < 0.003) {
-        el.textContent = 'Control tone OK, but no pilot tone found above 12 kHz — is the pilot WAV playing on the beat deck and the fader open?'; el.className = 'calres bad'; return;
+        fail('Control tone OK, but no pilot tone found above 12 kHz — is the pilot WAV playing on the beat deck and the fader open?'); return;
       }
       S.pilotHz = m.pilot.hz; S.pilotRef = m.pilot.amp; save('pilotHz'); save('pilotRef');
     }
@@ -963,7 +966,7 @@ $('calBtn').addEventListener('click', () => {
   $('calRes').textContent = 'listening for 1.5 s… hands off'; $('calRes').className = 'calres';
   // measure against nominal: reset calibration first
   node.port.postMessage({ type: 'params', calib: 1, flip: false, toneRef: 0, carrierHz: S.carrierHz });
-  S.flip = false;
+  preCal = { calib: S.calib, refLevel: S.refLevel, flip: S.flip, carrierHz: S.carrierHz, balance: S.balance }; S.flip = false;
   setTimeout(() => node.port.postMessage({ type: 'calibrate' }), 150);
 });
 $('recBtn').addEventListener('click', () => {

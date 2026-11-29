@@ -38,7 +38,7 @@ public final class Processor {
     public var pilotRef = 0.3
     public var faderMode: FaderMode = .both
     public var userGate = 0.0015 { didSet { applyGate() } }
-    public var toneRef = 0.0 { didSet { applyGate() } }     // gate = max(user gate, 10 % of calibrated tone level)
+    public var toneRef = 0.0 { didSet { applyGate() } }     // gate = max(user gate, 20 % of calibrated tone level)
     public var refLevel = 0.3
     public var faderLo = 0.08, faderHi = 0.45
     public var softCut = false
@@ -107,7 +107,9 @@ public final class Processor {
     }
     deinit { calSpeeds.deallocate(); env.deallocate(); recBuf?.deallocate(); retiredRec?.deallocate() }
 
-    func applyGate() { let g = max(userGate, 0.1 * toneRef); dec.gate = g; quad.gate = g }
+    /// 20 % (−14 dB) of the calibrated tone level: the tone's own loudness dips only to 35 % (−9 dB),
+    /// so the tone always gets through, while hiss and bleed at a stopped platter don't.
+    func applyGate() { let g = max(userGate, 0.2 * toneRef); dec.gate = g; quad.gate = g }
     /// Retune the pilot notches on both channels.
     public func setPilotFreq(_ f: Double) { pilot.setFreq(f); pilotR.setFreq(f) }
 
