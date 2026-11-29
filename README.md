@@ -54,7 +54,7 @@ Pocket-sized, battery powered, and it ticks every box. In its *12 out / 2 in* US
 
 1. TX-6 system menu → **usb**: choose **12 out / 2 in**, and set **main out source** to **ext**, so the main out plays only what comes back from LiveSkratch.
 2. WOW (or timecode deck) into **channel 1**; the source you'll scratch into another channel. Listen on **Main out**, not Cue.
-3. On the control channel: fader up and left alone, EQ flat, compressor and filter off, no FX sends. The TX-6 sends to USB *after* the fader, so the fader can't be used to mute it.
+3. Turn the WOW's own volume most of the way up and set the channel gain so the WOW in meter reads strongly: too quiet, and hiss and bleed swamp the tone (wobbly playback, scratches that spin out, "Speed unsteady" when calibrating). On the control channel: fader up and left alone, EQ flat, compressor and filter off, no FX sends. The TX-6 sends to USB *after* the fader, so the fader can't be used to mute it.
 4. In LiveSkratch → Setup: WOW on input 1 (timecode: L on input 1, R on input 2); Live L and R on that channel's pair (TX-6 channel 6 is inputs 11 and 12); output 1–2.
 5. Calibrate.
 

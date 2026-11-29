@@ -192,8 +192,14 @@ final class ScratcherModel: ObservableObject {
                 : "No steady control tone: check the input channel, the tone is playing, and the WOW meter is moving."
             calOK = false; return
         }
-        if c.spread > 0.12 {
-            calMessage = String(format: "Speed unsteady (±%.0f%%): hands off the platter and try again.", c.spread * 50); calOK = false; return
+        let src = settings.controlSignal == .timecode ? "the deck" : "the WOW"
+        if c.spread > 0.12 {   // too quiet a control signal is the usual cause: hiss and bleed swamp the tone
+            calMessage = c.env < 0.05
+                ? String(format: "Speed unsteady (±%.0f%%) and the control signal is quiet (%.0f dBFS): turn %@'s volume and the channel gain up until its meter reads strongly, then calibrate again.",
+                         c.spread * 50, 20 * log10(max(1e-6, c.env)), src)
+                : String(format: "Speed unsteady (±%.0f%%): hands off the platter and try again. If it keeps happening, turn %@'s volume up and make sure nothing else is mixed into its input.",
+                         c.spread * 50, src)
+            calOK = false; return
         }
         var s = settings
         if s.controlSignal == .timecode {
@@ -217,6 +223,7 @@ final class ScratcherModel: ObservableObject {
         s.calibrated = true
         settings = s
         calMessage = Self.describe(s); calOK = true
+        if c.env < 0.05 { calMessage += " · quiet: turn \(src) up for steadier tracking" }
     }
     static func describe(_ s: ScratcherSettings) -> String {
         var t = s.controlSignal == .timecode

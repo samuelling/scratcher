@@ -634,7 +634,7 @@ function onMsg(m) {
   } else if (m.type === 'calibrated') {
     const el = $('calRes');
     if (m.activeFrac < 0.9 || m.speed <= 0) { el.textContent = 'No steady control tone — check routing, balance knob, and that the tone is playing.'; el.className = 'calres bad'; return; }
-    if (m.spread > 0.12) { el.textContent = `Speed unsteady (±${(m.spread * 50).toFixed(0)}%) — hands off the platter and try again.`; el.className = 'calres bad'; return; }
+    if (m.spread > 0.12) { el.textContent = unsteadyMsg(m.spread, m.env); el.className = 'calres bad'; return; }
     if (S.control === 'timecode') {
       if (m.speed < 0.3 || m.speed > 4) { el.textContent = 'That does not look like 1–2 kHz timecode — check both timecode channels and that it is playing.'; el.className = 'calres bad'; return; }
       S.carrierHz *= m.speed; S.balance = Math.min(4, Math.max(0.25, m.balance)); save('carrierHz'); save('balance');
@@ -650,7 +650,16 @@ function onMsg(m) {
     S.calInfo = { speed: m.speed, level: m.env, when: Date.now() };
     ['calib', 'refLevel', 'flip', 'calInfo'].forEach(save);
     syncButtons(); sendAllParams(); showCal();
+    if (m.env < 0.05) { el.textContent += ` · quiet: turn ${S.control === 'timecode' ? 'the deck' : 'the WOW'} up for steadier tracking`; el.className = 'calres'; }
   }
+}
+// Too quiet a control signal is the usual cause of an unsteady reading: hiss and bleed swamp the tone.
+const quietDb = (env) => 20 * Math.log10(Math.max(1e-6, env));
+function unsteadyMsg(spread, env) {
+  const src = S.control === 'timecode' ? 'the deck' : 'the WOW';
+  return env < 0.05
+    ? `Speed unsteady (±${(spread * 50).toFixed(0)}%) and the control signal is quiet (${quietDb(env).toFixed(0)} dBFS): turn ${src}’s volume and the channel gain up until its meter reads strongly, then calibrate again.`
+    : `Speed unsteady (±${(spread * 50).toFixed(0)}%): hands off the platter and try again. If it keeps happening, turn ${src}’s volume up and make sure nothing else is mixed into its input.`;
 }
 function showCal() {
   const el = $('calRes'), c = S.calInfo;
@@ -1099,6 +1108,7 @@ const HELP = {
   setup: ['Setup', [
     ['Signals', [
       ['◉', 'Control signal', 'WOW tone: the LiveSkratch tone played by a WOW (its output is mono, so pick the one input it’s on). Stereo timecode: Serato or Traktor control vinyl or CDs, or the LiveSkratch timecode file played by an SC-1000 / SC-500. Timecode needs two inputs and tracks even more tightly.'],
+      ['🔊', 'WOW volume up', 'Turn the WOW’s own volume most of the way up, then set the mixer channel’s gain so the WOW in meter reads strongly (about halfway or more) without clipping. Too quiet, and LiveSkratch hears hiss and bleed from your other sources over the tone: playback wobbles, scratches spin out, and calibration says Speed unsteady.'],
       ['♫', 'What you scratch', 'The built-in “ahhh / fresh” loop or any audio file, so you can practise without other gear, or a live input from your interface: pick its left and right inputs (the same input twice for a mono source).'],
       ['◎', 'Virtual platter', 'Choose it as the control to scratch by dragging the on-screen platter. No deck needed.'],
       ['▸', 'Output', 'Pick an output your interface doesn’t mix with its own direct monitoring, or turn direct monitoring off, so you hear only the scratch and not the raw tone.'],
@@ -1114,7 +1124,7 @@ const HELP = {
     ['Gear', [
       ['⚙', 'What your mixer or interface needs', 'Four things. It works without a driver (USB class compliant). It sends each input over USB as its own channel, not just its stereo mix. It has enough inputs: 2 or 3 for a WOW (the tone plus your source), 4 for timecode (left and right plus a stereo source). And it plays LiveSkratch’s output back out, ideally with a way to keep the raw control signal out of your speakers.'],
       ['★', 'The ideal: Teenage Engineering TX-6', 'Pocket-sized, battery powered, and it ticks every box. In its 12 out / 2 in USB mode it sends each of its channels to LiveSkratch separately and takes the scratch back into its main mix.'],
-      ['①', 'TX-6 setup', '1. System menu → usb: choose 12 out / 2 in, and set main out source to ext, so the main out plays only what comes back from LiveSkratch. 2. WOW (or timecode deck) into channel 1, the source you’ll scratch into another channel. Listen on Main out, not Cue. 3. On the control channel: fader up and left alone, EQ flat, compressor and filter off, no FX sends (the TX-6 sends to USB after the fader). 4. Here: WOW on input 1 (timecode: L on input 1, R on input 2), Live L and R on that channel’s pair (channel 6 is inputs 11 and 12), output 1–2. 5. Calibrate. Menu names can differ between TX-6 firmware versions.'],
+      ['①', 'TX-6 setup', '1. System menu → usb: choose 12 out / 2 in, and set main out source to ext, so the main out plays only what comes back from LiveSkratch. 2. WOW (or timecode deck) into channel 1, the source you’ll scratch into another channel. Listen on Main out, not Cue. 3. WOW volume most of the way up and the channel gain set so the WOW in meter reads strongly. On the control channel: fader up and left alone, EQ flat, compressor and filter off, no FX sends (the TX-6 sends to USB after the fader). 4. Here: WOW on input 1 (timecode: L on input 1, R on input 2), Live L and R on that channel’s pair (channel 6 is inputs 11 and 12), output 1–2. 5. Calibrate. Menu names can differ between TX-6 firmware versions.'],
       ['≡', 'Mixers like it', 'Any mixer with a multitrack USB mode works the same way. Switch USB to multitrack, so every channel goes out separately. Send the USB return to the main outs. Keep the raw control signal out of what you hear: if the mixer sends to USB before the fader, just pull the control channel’s fader down; if after the fader (like the TX-6), use a main mode that plays only the USB return, or turn direct monitoring off. Keep EQ, compression and effects off the control channel, then pick the channels here.'],
       ['•', 'Examples that meet the requirements', 'Not endorsements, and not all tested with LiveSkratch: check the maker’s iOS support before you buy. Mixers with multitrack USB: Behringer Flow 8; Zoom LiveTrak L6 (some iPad users report only its master inputs showing up). Recorders and interfaces: Zoom H6essential (6 inputs), MOTU M4 (4 inputs). DJ mixers with class-compliant USB audio, such as the Allen & Heath Xone:96. Battle mixers built for Serato, such as the Pioneer DJM-S5, are unconfirmed on iPhone.'],
       ['⚠', 'Stereo-only mixers', 'Phone mixers that send only their stereo mix over USB (the Roland GO:MIXER PRO and PRO-X, for example) can’t keep the control signal apart from the music. Workaround with a WOW: pan the WOW hard left and a mono source hard right, then pick input 1 for the WOW and input 2 for both Live L and R.'],
