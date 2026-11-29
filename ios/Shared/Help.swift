@@ -66,6 +66,8 @@ enum HelpText {
                              text: "Plug the WOW into one input of your audio interface and the audio you want to scratch into another. Then pick them here: WOW input, and Live input L and R (the same channel twice for a mono source)."),
                     HelpItem(icon: "speaker.wave.2", title: "Output",
                              text: "Pick an output your interface doesn't mix with its own direct monitoring, or turn direct monitoring off, so you hear only the scratch and not the raw tone."),
+                    HelpItem(icon: "pause.circle", title: "Off screen",
+                             text: "LiveSkratch never listens in the background. Switch apps or lock the phone and it stops the inputs and the audio, and the mic indicator goes off. Come back and it picks up again. What's on the tape stays."),
                 ]))
                 sections.append(HelpSection("WOW setup", [
                     HelpItem(icon: "externaldrive", title: "Choose the WOW drive (once)",

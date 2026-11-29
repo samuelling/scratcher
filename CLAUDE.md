@@ -11,6 +11,8 @@ Sam wants the two apps to stay as close to feature-for-feature as possible. When
 - WOW Normal/LiveSkratch switching lives three times: `WOW`/`toLiveSkratch`/`toNormal` in `src/app.html`, `ios/App/WowDrive.swift`, and `wow/scratcher-mode.command`. Normal mode always sets `fader_left = sample` and `fader_right = sample`.
 - The built-in test loop is `renderTestLoop` (web) and `TestLoop.synthetic` (iOS).
 
+Never listen in the background: the iOS app stops audio and releases the session when it goes to the background (and has no background-audio mode); the web app stops every input and suspends audio when the page is hidden. Keep it that way in both.
+
 Differences that are platform limits, not gaps:
 - In the browser, more than 2 channels of audio in and out only work well in Chrome or Firefox.
 - Switching the WOW from the browser needs the File System Access API (Chrome, Edge).

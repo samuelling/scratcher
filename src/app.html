@@ -450,9 +450,24 @@ function rawConstraints(deviceId) {
 async function getStream(id) {
   if (streams.has(id)) return streams.get(id);
   const s = await navigator.mediaDevices.getUserMedia({ audio: rawConstraints(id) });
+  if (document.hidden) { s.getTracks().forEach(t => t.stop()); throw new Error('paused while the page is hidden'); }
   streams.set(id, s);
   return s;
 }
+
+// Never listen in the background: when the page is hidden (another tab, minimised, phone locked),
+// stop every input so the browser's mic indicator goes off, and pause the audio. Pick it all back up on return.
+function releaseAllStreams() {
+  disconnectAll(ctrlSrcNodes); disconnectAll(liveSrcNodes);
+  ctrlSrcNodes = []; liveSrcNodes = [];
+  for (const s of streams.values()) s.getTracks().forEach(t => t.stop());
+  streams.clear();
+}
+document.addEventListener('visibilitychange', async () => {
+  if (!ctx) return;
+  if (document.hidden) { releaseAllStreams(); try { await ctx.suspend(); } catch (e) {} }
+  else { try { await ctx.resume(); } catch (e) {} if (!document.hidden) await applyRouting(); }
+});
 
 function releaseUnusedStreams() {
   for (const [id, s] of streams) {
@@ -1089,6 +1104,7 @@ const HELP = {
       ['◎', 'Virtual platter', 'Choose it as the control to scratch by dragging the on-screen platter. No deck needed.'],
       ['▸', 'Output', 'Pick an output your interface doesn’t mix with its own direct monitoring, or turn direct monitoring off, so you hear only the scratch and not the raw tone.'],
       ['⚠', 'Browser', 'Use Chrome or Firefox. Other browsers may pass only 2 channels in and out, so an interface’s other inputs and outputs (a TX-6’s 12, say) won’t show up. Switching the WOW from here needs Chrome or Edge.'],
+      ['⏸', 'Off screen', 'LiveSkratch never listens in the background. Switch tabs, minimise the window or lock your phone and it stops every input and pauses; come back and it picks up again. What’s on the tape stays.'],
     ]],
     ['WOW setup', [
       ['⏏', 'Choose the WOW drive (once)', 'Plug the WOW into your computer with USB so it shows up as a drive. Press Choose the WOW drive, pick the WOW, and allow Chrome to edit it. Needs Chrome or Edge.'],

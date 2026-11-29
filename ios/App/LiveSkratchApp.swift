@@ -11,6 +11,9 @@ struct LiveSkratchApp: App {
                 .onAppear { if !host.running { host.start() } }
         }
         .onChange(of: phase) { _, p in
+            // Never listen in the background: stop and release the mic as soon as the app leaves the screen.
+            // (.inactive, e.g. Control Center pulled down, keeps playing; only .background stops.)
+            if p == .background { host.enterBackground() }
             if p == .active && !host.running { host.start() }
         }
     }

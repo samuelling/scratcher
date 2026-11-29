@@ -36,6 +36,8 @@ final class AppHost: ObservableObject, ScratcherHost {
     // render-thread copies of the routing (plain Ints)
     private var inCh = 0, outCh = 2, rCtrl = 0, rCtrlR = 1, rLiveL = 1, rLiveR = 1, rPair = 0
     private var observers: [NSObjectProtocol] = []
+    /// False while the app is in the background: the mic and the audio session stay off then, and nothing restarts them.
+    private var foreground = true
 
     init() {
         settings = ScratcherSettings.load(key: AppHost.settingsKey)
@@ -88,6 +90,7 @@ final class AppHost: ObservableObject, ScratcherHost {
 
     /// Audio session and unit setup can block for a while, so it runs on its own queue, never the main thread.
     func start() {
+        foreground = true
         if AVAudioApplication.shared.recordPermission == .undetermined {
             AVAudioApplication.requestRecordPermission { [weak self] _ in DispatchQueue.main.async { self?.start() } }
             return
@@ -96,7 +99,16 @@ final class AppHost: ObservableObject, ScratcherHost {
         audioQueue.async { [weak self] in self?.startOnQueue(micOK: micOK) }
     }
     func stop() { audioQueue.async { [weak self] in self?.stopOnQueue() } }
+    /// Off screen: stop the audio unit and hand the session (and the mic) back to iOS, so the mic indicator goes off.
+    func enterBackground() {
+        foreground = false
+        audioQueue.async { [weak self] in
+            self?.stopOnQueue()
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
     func restart() {
+        guard foreground else { return }
         let micOK = AVAudioApplication.shared.recordPermission == .granted
         audioQueue.async { [weak self] in self?.stopOnQueue(); self?.startOnQueue(micOK: micOK) }
     }
@@ -104,6 +116,7 @@ final class AppHost: ObservableObject, ScratcherHost {
 
     private func startOnQueue(micOK: Bool) {
         if au != nil { return }
+        if !DispatchQueue.main.sync(execute: { self.foreground }) { return }   // went to the background while this was queued
         let s = AVAudioSession.sharedInstance()
         do {
             try s.setCategory(micOK ? .playAndRecord : .playback, mode: .measurement,
