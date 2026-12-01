@@ -17,6 +17,11 @@ Differences that are platform limits, not gaps:
 - In the browser, more than 2 channels of audio in and out only work well in Chrome or Firefox.
 - Switching the WOW from the browser needs the File System Access API (Chrome, Edge).
 - The AUv3 plugin is iOS only.
+- Invisible Hands is web only: the library has JavaScript and Python clients, no Swift one yet.
+
+## Invisible Hands (web)
+
+`invisible-hands.js` is a copy of the library from samuelling/invisiblehands; refresh it from there when the library changes. LiveSkratch's outputs, controls and cables are in `src/app.html` ("Invisible Hands: the scratch moves other apps"), the same block as Skreen's (samuelling/skreen): a change to one goes into the other. Send to peers on the local lane every frame; throttle everything else to 20 a second.
 
 ## Tests
 

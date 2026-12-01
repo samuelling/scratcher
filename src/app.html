@@ -41,6 +41,12 @@
   #tab-scratch.on { grid-template-columns: minmax(340px, 1.2fr) minmax(320px, 1fr); }
   @media (max-width: 900px) { .tab.on, #tab-scratch.on { grid-template-columns: 1fr; } }
   .col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  .wide { grid-column: 1 / -1; }
+  .hands-grid { display: grid; grid-template-columns: minmax(260px, 360px) 1fr; gap: 18px; align-items: start; }
+  @media (max-width: 760px) { .hands-grid { grid-template-columns: 1fr; } }
+  .cable { gap: 8px; flex-wrap: wrap; }
+  .cable select { max-width: 240px; }
+  #handsBadge { margin-right: 10px; }
   header .tabs { margin-left: 10px; }
   header .tabs button { padding: 6px 16px; font-size: 14px; }
   .playmode button { min-width: 84px; }
@@ -178,6 +184,7 @@
   <nav class="seg tabs" id="tab"><button data-v="scratch">Scratch</button><button data-v="setup">Setup</button><button data-v="feel">Feel</button></nav>
   <div class="spacer"></div>
   <div class="sub" id="latency"></div>
+  <span id="handsBadge"></span>
   <button class="qbtn" id="helpBtn" title="Help (?)" aria-label="Help">?</button>
 </header>
 
@@ -240,6 +247,11 @@
         </div>
         <p class="note" id="playNote"></p>
       </div>
+    </div>
+    <div class="card wide" id="handsCard">
+      <h2>Invisible Hands · scratch other apps</h2>
+      <p class="note">Your scratch can move other apps’ controls, and other apps (MEGA·CV, the console) can scratch LiveSkratch. Apps open in this browser on linglab.org follow every move directly; apps elsewhere follow through the relay, a little later.</p>
+      <div class="hands-grid"><div id="handsPanel"></div><div id="handsCables" class="grow"></div></div>
     </div>
   </section>
 
@@ -363,6 +375,7 @@
 </main>
 
 <script type="text/plain" id="dsp-src">/*__DSP__*/</script>
+<script src="invisible-hands.js"></script>
 <script>
 (() => {
 'use strict';
@@ -794,7 +807,7 @@ function setBar(el, pk) { const db = 20 * Math.log10(Math.max(1e-5, pk)); const 
   el.style.width = w + '%'; el.style.backgroundSize = (w > 0 ? 10000 / w : 100) + '% 100%'; }
 
 function draw() {
-  drawPlatter(); drawSpeedMeter(); drawStrip(); autoPilot();
+  drawPlatter(); drawSpeedMeter(); drawStrip(); autoPilot(); remoteHandTick(); cableTick();
   const sr = ctx ? ctx.sampleRate : SPS;
   const sp = Math.abs(st.rate || 0) < 0.005 ? 0 : st.rate;
   $('roSpeed').innerHTML = `${sp.toFixed(2)}<small>×</small>`;
@@ -1087,6 +1100,7 @@ const HELP = {
       ['×', 'Speed, direction, behind live', 'Speed is in multiples of normal (1× = motor speed). Behind live is how far the needle sits behind the audio coming in right now.'],
       ['∿', 'Tape strip', 'What you can reach on the tape, now on the right. Tap it to switch between a 10-second zoom that follows the needle and the whole tape. The red line is the needle; in Loop, the dashed box is the stretch you’re scratching.'],
       ['●', 'Status lights', 'Signal: the control signal is coming in. 1× lock: the platter is at normal speed, so playback locks to live. Live: you’re hearing right now. Frozen: you’re scratching a held loop.'],
+      ['✋', 'Invisible Hands', 'Start or join a room in the Hands card at the bottom. “Send the scratch to…” runs a cable from what the record is doing (platter speed, how hard you’re scratching, platter angle, direction, how far behind live, the fader) to any control of another app in the room: it swings that control around wherever its owner left it. Apps open in this browser on linglab.org follow every move directly; apps elsewhere follow through the relay, about 20 times a second and a little later. Other apps can scratch LiveSkratch too (with the virtual platter as the controller), cut its sound, switch Live, Record and Loop, and jump to now. Untick “Let others move my controls” to take them back. Web only for now.'],
     ]],
     ['Playing', [
       ['▮', 'Fader pad', 'An on-screen cut switch, like a PT01’s: press it to chop the sound in rhythm with your scratches. It works together with the WOW’s own fader: sound plays only when both are open. On the Feel tab you can make pressing open the sound instead, or switch to a slider.'],
@@ -1416,6 +1430,113 @@ else {
   wowRefresh();
   idb('readonly', st => st.get('wowDir')).then(d => d && useWowDir(d, false)).catch(() => {});
 }
+
+// ---------- Invisible Hands: the scratch moves other apps, and other apps can scratch LiveSkratch ----------
+// Outputs: what the record is doing. Controls: a remote hand on the record, the cut, the play mode, Now.
+// "Send the scratch to…" cables modulate other apps' controls directly: every frame for apps open in this
+// browser on linglab.org (the library's local lane: instant, no relay), 20 a second for apps elsewhere.
+// Same as Skreen's (samuelling/skreen); keep the two in step.
+const C01 = (v) => v < 0 ? 0 : v > 1 ? 1 : v;
+let scratchAmt = 0, remoteHand = { v: 0.625, at: 0, down: false }, remoteCut = false;
+const HAND_REST = 0.625;   // the remote hand's value for "playing at 1×": 0.5 is held still, 0 is −4×, 1 is +4×
+const OUTS = [
+  { id: 'speed', label: 'Platter speed', bi: true, get: () => C01(0.5 + (st.rate || 0) / 8) },
+  { id: 'scratch', label: 'Scratching (how hard)', get: () => scratchAmt },
+  { id: 'angle', label: 'Platter angle', bi: true, get: () => { const sr = ctx ? ctx.sampleRate : SPS, t = (st.pos || 0) / sr * (RPM / 60); return t - Math.floor(t); } },
+  { id: 'direction', label: 'Direction', bi: true, get: () => (st.rate || 0) > 0.02 ? 1 : (st.rate || 0) < -0.02 ? 0 : 0.5 },
+  { id: 'behind', label: 'Behind live', get: () => st.tapeLen ? C01((st.lag || 0) / st.tapeLen) : 0 },
+  { id: 'fader', label: 'Fader (sound on)', get: () => C01(st.gain === undefined ? 1 : st.gain) },
+];
+const hands = (typeof InvisibleHands !== 'undefined') ? InvisibleHands.create({
+  app: 'liveskratch', name: 'LiveSkratch',
+  params: [
+    { id: 'hand', label: 'Scratch the record (on-screen platter)', get: () => remoteHand.v,
+      set: (v) => { remoteHand.v = v; remoteHand.at = performance.now(); } },
+    { id: 'cut', label: 'Cut the sound', kind: 'toggle', get: () => remoteCut ? 1 : 0,
+      set: (v) => { const on = v >= 0.5; if (on !== remoteCut) { remoteCut = on; node && node.port.postMessage({ type: 'softCut', on }); } } },
+    { id: 'mode', label: 'Play mode (Live · Record · Loop)', get: () => st.frozen ? 0.85 : S.mode === 'stay' ? 0.5 : 0.15,
+      set: (v) => setPlayMode(v < 1 / 3 ? 'live' : v < 2 / 3 ? 'record' : 'loop') },
+    { id: 'now', label: 'Jump to now', kind: 'trig', get: () => 0, set: (v) => { if (v >= 0.5 && node) node.port.postMessage({ type: 'jump' }); } },
+  ],
+  outs: OUTS.map(o => ({ id: o.id, label: o.label, get: o.get })),
+}) : null;
+
+// a remote hand on the record (on-screen platter only): it holds the record while it's away from "playing at 1×" or still moving
+function remoteHandTick() {
+  if (!node || !hands) return;
+  const now = performance.now(), localHand = !!drag;
+  const busy = Math.abs(remoteHand.v - HAND_REST) > 0.01 || now - remoteHand.at < 150;
+  if (S.ctrlDev === 'sim' && !localHand && hands.allow && busy) {
+    remoteHand.down = true;
+    node.port.postMessage({ type: 'simHand', down: true, v: (remoteHand.v - 0.5) * 8 });
+  } else if (remoteHand.down && !localHand) {
+    remoteHand.down = false; node.port.postMessage({ type: 'simHand', down: false, v: 0 });
+  }
+}
+
+// ---- cables: a LiveSkratch output swings another app's control, around wherever its owner left it ----
+let cables = store.get('cables', []);   // [{ out, app, p, depth, inv }]: by app slug, so a cable survives reconnects
+const saveCables = () => store.set('cables', cables);
+let lastFar = 0;
+function cableTick() {
+  if (!hands || hands.status !== 'on') return;
+  scratchAmt = scratchAmt * 0.85 + 0.15 * C01(Math.abs((st.rate || 0) - 1) / 3);
+  const now = performance.now(), farDue = now - lastFar > 50;   // 20 a second for apps beyond this browser
+  if (farDue) lastFar = now;
+  for (const c of cables) {
+    const o = OUTS.find(q => q.id === c.out); if (!o) continue;
+    const there = hands.peers.filter(q => q.app === c.app);
+    if (!there.length) continue;
+    const raw = o.get(), v = Math.max(-1, Math.min(1, (o.bi ? (raw - 0.5) * 2 : raw) * c.depth * (c.inv ? -1 : 1)));
+    for (const q of there) {
+      if (hands.isLocal && hands.isLocal(q)) hands.mod(q, c.p, v);                       // every frame, direct
+      else if (farDue) hands.mod(q, c.p, Math.round(v * 100) / 100);                      // through the relay, gently
+    }
+  }
+}
+function letGo(c) { if (!hands) return; for (const q of hands.peers.filter(q => q.app === c.app)) hands.mod(q, c.p, 0); }
+
+// ---- the Hands card ----
+function handsUI() {
+  const box = $('handsCables'); if (!box || !hands) return;
+  const peers = hands.peers.filter(q => q.params && q.params.length);
+  box.innerHTML = '';
+  if (hands.status !== 'on') { box.innerHTML = '<p class="note">Start or join a room, then open another app in the same room (or bring in MEGA·CV).</p>'; return; }
+  const ctlOpts = [];
+  for (const q of peers) for (const p of q.params) if ((p.kind || 'cont') === 'cont') ctlOpts.push([q.app + '|' + p.id, `${q.name}: ${p.label}`]);
+  cables.forEach((c, i) => {
+    const row = document.createElement('div'); row.className = 'row cable';
+    const os = document.createElement('select'); OUTS.forEach(o => os.add(new Option(o.label, o.id, false, o.id === c.out)));
+    const ds = document.createElement('select'); const key = c.app + '|' + c.p;
+    if (!ctlOpts.some(o => o[0] === key)) ds.add(new Option(`${c.app}: ${c.p} (not here)`, key, false, true));
+    ctlOpts.forEach(([v, t]) => ds.add(new Option(t, v, false, v === key)));
+    const dep = document.createElement('input'); dep.type = 'range'; dep.min = 0; dep.max = 1; dep.step = 0.01; dep.value = c.depth; dep.className = 'grow'; dep.title = 'How far it swings';
+    const inv = document.createElement('button'); inv.textContent = c.inv ? '⇅ flipped' : '⇅'; inv.title = 'Flip the direction'; inv.classList.toggle('on', !!c.inv);
+    const del = document.createElement('button'); del.textContent = '✕'; del.title = 'Pull the cable out';
+    const where = document.createElement('span'); where.className = 'note'; where.style.margin = '0';
+    const there = hands.peers.filter(q => q.app === c.app);
+    where.textContent = !there.length ? '' : there.every(q => hands.isLocal(q)) ? 'direct' : 'via relay';
+    os.onchange = () => { letGo(c); c.out = os.value; saveCables(); };
+    ds.onchange = () => { letGo(c); [c.app, c.p] = ds.value.split('|'); saveCables(); handsUI(); };
+    dep.oninput = () => { c.depth = +dep.value; saveCables(); };
+    inv.onclick = () => { c.inv = !c.inv; saveCables(); handsUI(); };
+    del.onclick = () => { letGo(c); cables.splice(i, 1); saveCables(); handsUI(); };
+    row.append(os, document.createTextNode('→'), ds, dep, inv, del, where);
+    box.appendChild(row);
+  });
+  const add = document.createElement('button'); add.textContent = '+ Send the scratch to…';
+  add.disabled = !ctlOpts.length; add.title = ctlOpts.length ? '' : 'Nothing in this room has a control to move yet';
+  add.onclick = () => { const [a, p] = ctlOpts[0][0].split('|'); cables.push({ out: 'speed', app: a, p, depth: 0.5, inv: false }); saveCables(); handsUI(); };
+  const r = document.createElement('div'); r.className = 'row'; r.appendChild(add); box.appendChild(r);
+  if (!ctlOpts.length) box.insertAdjacentHTML('beforeend', '<p class="note">Nobody here has a control to move yet. Open another app with Invisible Hands in this room.</p>');
+}
+if (hands) {
+  $('handsPanel').appendChild(hands.panel());
+  $('handsBadge').appendChild(hands.badge({ label: 'Hands' }));
+  hands.on('peers', handsUI); hands.on('status', handsUI);
+  handsUI();
+  setInterval(handsUI, 3000);   // keeps "direct" / "via relay" honest as tabs come and go
+} else { $('handsCard').style.display = 'none'; }
 
 // ---------- boot ----------
 syncButtons(); showCal();

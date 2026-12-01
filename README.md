@@ -81,6 +81,10 @@ These are examples of the kind of gear that fits, not endorsements, and not all 
 
 **In a browser**, use Chrome or Firefox: other browsers may pass only 2 channels in and out.
 
+## Invisible Hands (web)
+
+The Hands card (Scratch tab) puts LiveSkratch in an [Invisible Hands](https://linglab.org/invisiblehands/) room. "Send the scratch to…" cables what the record is doing (platter speed, how hard you're scratching, platter angle, direction, how far behind live, the fader) to any control of another app in the room. Apps open in the same browser on linglab.org follow every move directly; apps elsewhere follow through the relay, about 20 times a second. Other apps can scratch LiveSkratch back (with the virtual platter as the controller), cut its sound, switch Live, Record and Loop, and jump to now. Skreen has the same card. The iOS app doesn't have it yet: the library has no Swift client.
+
 ## Setup
 
 1. WOW out → interface input. Live source → another input.
