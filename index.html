@@ -58,6 +58,9 @@
   .hitem .ic { color: var(--G); font: 600 16px/1.2 var(--mono); text-align: center; }
   .hitem b { display: block; font-weight: 600; }
   .hitem p { margin: 2px 0 0; color: var(--dim); font-size: 14px; }
+  .hitem .links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 5px; }
+  .hitem .links a { color: var(--G); font-size: 13px; text-decoration: none; }
+  .hitem .links a:hover { text-decoration: underline; }
   .walk .big { font: 600 44px/1 var(--wide); color: var(--G); margin: 8px 0 10px; }
   .walk h3 { margin-bottom: 14px; }
   .walk ul { list-style: none; padding: 0; margin: 0; }
@@ -1689,6 +1692,16 @@ const HELP = {
       ['↻', 'Then eject and restart', 'When the switch says Done, eject the WOW and turn it off and on: it only reads its files when it starts.'],
       ['⚠', 'Hear a drum beat?', 'In LiveSkratch mode the WOW should play no beat you can hear (the pilot is a faint 18 kHz tone). A drum beat means your own beats are still on it, and the app will read them as wild platter movement. WOW setup lists anything left over: press Put them aside now, then restart the WOW.'],
     ]],
+    ['Decks and control vinyl', [
+      ['◉', 'Headache Sound WOW', 'A motorised pocket scratch box (the Wow & Flutter machine). LiveSkratch’s home deck: in LiveSkratch mode it plays the control tone and its fader cuts the pilot. Pick WOW tone as the control.',
+        [['Features and specs', 'https://www.headachesound.com/wow'], ['User manual', 'https://www.headachesound.com/wowusermanual'], ['FAQ', 'https://www.headachesound.com/wow-faq'], ['Order', 'https://www.headachesound.com/woworder']]],
+      ['◎', 'SC-1000 and SC-500', 'Rasteri’s open-source digital scratch instruments: a metal platter and a mini fader, playing sounds from a USB stick. Put the LiveSkratch timecode file on the stick and pick Stereo timecode. PortablismGear builds them by hand; you can also build an SC-1000 from the open plans.',
+        [['PortablismGear', 'https://www.portablismgear.com/collections/digital-scratch-instrument'], ['Open plans', 'https://github.com/rasteri/SC1000']]],
+      ['◐', 'Serato control vinyl', 'Timecode records that turn any turntable into a controller here. Use 7-inch on portable decks. Pick Stereo timecode. A turntable needs a phono preamp: use your mixer’s phono inputs, or a deck with a line out. Traktor control vinyl works too.',
+        [['Serato Control Vinyl', 'https://serato.com/dj/pro/resources/control-vinyl']]],
+      ['▣', 'Portable scratch turntables', 'Battery decks for scratching anywhere; with a 7-inch control vinyl any of them drives LiveSkratch. Numark PT01 Scratch: the classic, with a built-in scratch switch. Reloop Spin: built-in crossfader and speaker, comes with a 7-inch scratch record. Korg handytraxx play: made for portablism. Headache Sound Omni: a portable deck built for DVS. Not endorsements.',
+        [['PT01 Scratch', 'https://www.numark.com/product/pt01-scratch'], ['Reloop Spin', 'https://www.reloop.com/reloop-spin'], ['handytraxx play', 'https://www.korg.com/us/products/dj/handytraxx_play/'], ['Omni', 'https://www.headachesound.com/omni']]],
+    ]],
     ['Gear', [
       ['⚙', 'What your mixer or interface needs', 'Four things. It works without a driver (USB class compliant). It sends each input over USB as its own channel, not just its stereo mix. It has enough inputs: 2 or 3 for a WOW (the tone plus your source), 4 for timecode (left and right plus a stereo source). And it plays LiveSkratch’s output back out, ideally with a way to keep the raw control signal out of your speakers.'],
       ['★', 'The ideal: Teenage Engineering TX-6', 'Pocket-sized, battery powered, and it ticks every box. In its 12 out / 2 in USB mode it sends each of its channels to LiveSkratch separately and takes the scratch back into its main mix.'],
@@ -1726,8 +1739,9 @@ const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 function openHelp() {
   const [title, secs] = HELP[S.tab];
   $('helpTitle').textContent = title;
-  $('helpBody').innerHTML = secs.map(([h, items]) => `<h4>${esc(h)}</h4>` + items.map(([ic, t, d]) =>
-    `<div class="hitem"><span class="ic">${ic}</span><div><b>${esc(t)}</b><p>${esc(d)}</p></div></div>`).join('')).join('');
+  $('helpBody').innerHTML = secs.map(([h, items]) => `<h4>${esc(h)}</h4>` + items.map(([ic, t, d, links]) =>
+    `<div class="hitem"><span class="ic">${ic}</span><div><b>${esc(t)}</b><p>${esc(d)}</p>` +
+    (links ? `<p class="links">${links.map(([l, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(l)} ↗</a>`).join('')}</p>` : '') + `</div></div>`).join('')).join('');
   $('help').hidden = false;
 }
 const closeHelp = () => { $('help').hidden = true; };

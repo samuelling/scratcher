@@ -16,6 +16,7 @@ struct HelpSection: Identifiable {
 
 struct HelpItem: Identifiable {
     let icon: String, title: String, text: String
+    var links: [(String, String)] = []   // (label, URL)
     var id: String { title }
 }
 
@@ -80,6 +81,20 @@ enum HelpText {
                              text: "When the switch says Done, unplug the WOW (the iPhone has no eject button, and everything has already been written) and turn it off and on: it only reads its files when it starts."),
                     HelpItem(icon: "exclamationmark.triangle", title: "Hear a drum beat?",
                              text: "In LiveSkratch mode the WOW should play no beat you can hear (the pilot is a faint 18 kHz tone). A drum beat means your own beats are still on it, and the app will read them as wild platter movement. WOW setup lists anything left over: tap Put them aside now, then restart the WOW."),
+                ]))
+                sections.append(HelpSection("Decks and control vinyl", [
+                    HelpItem(icon: "opticaldisc", title: "Headache Sound WOW",
+                             text: "A motorised pocket scratch box (the Wow & Flutter machine). LiveSkratch's home deck: in LiveSkratch mode it plays the control tone and its fader cuts the pilot. Pick WOW tone as the control.",
+                             links: [("Features and specs", "https://www.headachesound.com/wow"), ("User manual", "https://www.headachesound.com/wowusermanual"), ("FAQ", "https://www.headachesound.com/wow-faq"), ("Order", "https://www.headachesound.com/woworder")]),
+                    HelpItem(icon: "circle.circle", title: "SC-1000 and SC-500",
+                             text: "Rasteri's open-source digital scratch instruments: a metal platter and a mini fader, playing sounds from a USB stick. Put the LiveSkratch timecode file on the stick and pick Stereo timecode. PortablismGear builds them by hand; you can also build an SC-1000 from the open plans.",
+                             links: [("PortablismGear", "https://www.portablismgear.com/collections/digital-scratch-instrument"), ("Open plans", "https://github.com/rasteri/SC1000")]),
+                    HelpItem(icon: "record.circle", title: "Serato control vinyl",
+                             text: "Timecode records that turn any turntable into a controller here. Use 7-inch on portable decks. Pick Stereo timecode. A turntable needs a phono preamp: use your mixer's phono inputs, or a deck with a line out. Traktor control vinyl works too.",
+                             links: [("Serato Control Vinyl", "https://serato.com/dj/pro/resources/control-vinyl")]),
+                    HelpItem(icon: "suitcase", title: "Portable scratch turntables",
+                             text: "Battery decks for scratching anywhere; with a 7-inch control vinyl any of them drives LiveSkratch. Numark PT01 Scratch: the classic, with a built-in scratch switch. Reloop Spin: built-in crossfader and speaker, comes with a 7-inch scratch record. Korg handytraxx play: made for portablism. Headache Sound Omni: a portable deck built for DVS. Not endorsements.",
+                             links: [("PT01 Scratch", "https://www.numark.com/product/pt01-scratch"), ("Reloop Spin", "https://www.reloop.com/reloop-spin"), ("handytraxx play", "https://www.korg.com/us/products/dj/handytraxx_play/"), ("Omni", "https://www.headachesound.com/omni")]),
                 ]))
                 sections.append(HelpSection("Gear", [
                     HelpItem(icon: "cable.connector", title: "What your mixer or interface needs",
@@ -164,6 +179,9 @@ struct HelpSheet: View {
                                     Text(item.title).font(.subheadline.weight(.semibold))
                                     Text(item.text).font(.footnote).foregroundStyle(.secondary)
                                         .fixedSize(horizontal: false, vertical: true)
+                                    if !item.links.isEmpty {
+                                        HelpLinks(links: item.links)
+                                    }
                                 }
                             }
                             .padding(.vertical, 2)
@@ -296,5 +314,44 @@ struct WalkthroughView: View {
         .background(ThemeBackground())
         .tint(accent)
         .preferredColorScheme(.dark)
+    }
+}
+
+// Links under a help item ("Features and specs ↗"), wrapping onto more lines as needed.
+private struct HelpLinks: View {
+    let links: [(String, String)]
+    var body: some View {
+        FlowRow(spacing: 14, lineSpacing: 4) {
+            ForEach(links.indices, id: \.self) { i in
+                if let url = URL(string: links[i].1) {
+                    Link(links[i].0 + " ↗", destination: url).font(.footnote.weight(.semibold)).foregroundStyle(accent)
+                }
+            }
+        }
+        .padding(.top, 3)
+    }
+}
+
+// A minimal wrapping row (left to right, then down).
+private struct FlowRow: Layout {
+    var spacing: CGFloat = 8, lineSpacing: CGFloat = 4
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxW = proposal.width ?? .infinity
+        var x: CGFloat = 0, y: CGFloat = 0, lineH: CGFloat = 0, w: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > 0, x + s.width > maxW { x = 0; y += lineH + lineSpacing; lineH = 0 }
+            x += s.width + spacing; lineH = max(lineH, s.height); w = max(w, x - spacing)
+        }
+        return CGSize(width: min(w, maxW), height: y + lineH)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, lineH: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + s.width > bounds.maxX { x = bounds.minX; y += lineH + lineSpacing; lineH = 0 }
+            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
+            x += s.width + spacing; lineH = max(lineH, s.height)
+        }
     }
 }
