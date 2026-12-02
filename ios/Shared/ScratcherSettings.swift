@@ -2,6 +2,8 @@ import Foundation
 
 /// Everything the user can set. Codable so the app keeps it in UserDefaults and the AUv3 in its preset state.
 enum FaderStyle: String, Codable, CaseIterable { case pad, slider }
+/// A beat or track that plays straight through, unscratched, to scratch over (app only).
+enum BeatSource: String, Codable, CaseIterable { case off, input, file }
 
 struct ScratcherSettings: Codable, Equatable {
     // feel
@@ -43,6 +45,13 @@ struct ScratcherSettings: Codable, Equatable {
     var ctrlChannelR = 1         // stereo timecode right channel (app)
     var liveLeft = 1, liveRight = 1
     var outPair = 0              // 0 = outputs 1–2, 1 = 3–4, …
+    // beat to scratch over (app): never on the tape, never through the fader
+    var playAlong = true         // let other apps (beat apps) keep playing alongside LiveSkratch (.mixWithOthers)
+    var beatSource: BeatSource = .off
+    var beatLeft = 2, beatRight = 3   // input channels for an input beat
+    var beatFile: String? = nil  // a beat file stored inside the app
+    var beatLevel = 0.8
+    var beatPair = -1            // output pair for the beat; -1 = with LiveSkratch
 
     /// Change what the control input carries; the old calibration no longer applies.
     mutating func setControl(_ c: ControlSignal) {

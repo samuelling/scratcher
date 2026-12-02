@@ -279,6 +279,16 @@
         <p class="note" id="liveNote" style="margin-top:0"></p>
       </div>
       <div class="card">
+        <h2>Beat to scratch over</h2>
+        <div class="row"><label>From</label><select id="beatDev" class="grow"></select></div>
+        <div class="row" id="beatTabRow" style="display:none"><button id="beatTabBtn">Choose a tab…</button><span class="note" id="beatTabName" style="margin:0"></span></div>
+        <div class="row" id="beatFileRow" style="display:none"><label>File</label><input type="file" id="beatFile" accept="audio/*" class="grow"></div>
+        <div class="row" id="beatChRow"><label>Beat L</label><select id="beatL"></select><label style="min-width:auto;margin:0 6px 0 10px">R</label><select id="beatR"></select></div>
+        <div class="row beatOn"><label>Level</label><input type="range" id="beatLevel" class="grow" min="0" max="1.5" step="0.01" value="0.8"><output id="beatLevelOut">80%</output></div>
+        <div class="row beatOn"><label>Out</label><select id="beatOut"></select></div>
+        <p class="note" id="beatNote" style="margin-top:0"></p>
+      </div>
+      <div class="card">
         <h2>Output</h2>
         <div class="row" id="outRow"><label>Device</label><select id="outDev" class="grow"></select></div>
         <div class="row"><label>Channels</label><select id="outCh"></select><span class="note" style="margin:0" id="outChNote"></span></div>
@@ -402,6 +412,9 @@ const S = {
   control: store.get('control', 'wow'), tcType: store.get('tcType', '1000'), carrierHz: store.get('carrierHz', 1000), balance: store.get('balance', 1),
   faderStyle: store.get('faderStyle', 'pad'), padMode: store.get('padMode', 'cuts'),
   tab: store.get('tab', 'scratch'),
+  // beat to scratch over: plays straight through, never on the tape or through the fader
+  beatDev: store.get('beatDev', 'off'), beatL: store.get('beatL', 2), beatR: store.get('beatR', 3),
+  beatLevel: store.get('beatLevel', 0.8), beatPair: store.get('beatPair', -1),
 };
 { // input channels by number (0-based), like the iPhone app; migrate the old L / R / L+R choices
   const oc = store.get('ctrlCh', 'L'), ol = store.get('liveCh', 'S');
@@ -415,6 +428,7 @@ if (!store.get('tcSerato', false)) {   // timecode now follows Serato's phase: a
 const save = (k) => store.set(k, S[k]);
 
 let ctx, node, ctrlBus, liveMerger, master, outNodes = [];
+let beatMerger, beatGain, beatSrcNodes = [], beatBuffer = null, beatTab = null;   // the beat: its own path to the output
 const streams = new Map();      // deviceId -> MediaStream
 let ctrlSrcNodes = [], liveSrcNodes = [];
 let testBuffer = null, fileBuffer = null;
@@ -439,6 +453,9 @@ async function start() {
   ctrlBus = new ChannelMergerNode(ctx, { numberOfInputs: 2 });   // ch 0 = WOW tone / timecode L, ch 1 = timecode R
   liveMerger = new ChannelMergerNode(ctx, { numberOfInputs: 2 });
   master = new GainNode(ctx, { gain: 1 });
+  beatMerger = new ChannelMergerNode(ctx, { numberOfInputs: 2 });
+  beatGain = new GainNode(ctx, { gain: S.beatLevel });
+  beatMerger.connect(beatGain);
   ctrlBus.connect(node, 0, 0);
   liveMerger.connect(node, 0, 1);
   node.connect(master);
@@ -475,8 +492,8 @@ async function getStream(id) {
 // Never listen in the background: when the page is hidden (another tab, minimised, phone locked),
 // stop every input so the browser's mic indicator goes off, and pause the audio. Pick it all back up on return.
 function releaseAllStreams() {
-  disconnectAll(ctrlSrcNodes); disconnectAll(liveSrcNodes);
-  ctrlSrcNodes = []; liveSrcNodes = [];
+  disconnectAll(ctrlSrcNodes); disconnectAll(liveSrcNodes); disconnectAll(beatSrcNodes);
+  ctrlSrcNodes = []; liveSrcNodes = []; beatSrcNodes = [];
   for (const s of streams.values()) s.getTracks().forEach(t => t.stop());
   streams.clear();
 }
@@ -488,7 +505,7 @@ document.addEventListener('visibilitychange', async () => {
 
 function releaseUnusedStreams() {
   for (const [id, s] of streams) {
-    if (id !== S.ctrlDev && id !== S.liveDev) { s.getTracks().forEach(t => t.stop()); streams.delete(id); }
+    if (id !== S.ctrlDev && id !== S.liveDev && id !== S.beatDev) { s.getTracks().forEach(t => t.stop()); streams.delete(id); }
   }
 }
 
@@ -505,7 +522,7 @@ function streamChannels(s) {
   const t = s.getAudioTracks()[0], st = t && t.getSettings ? t.getSettings() : {};
   return Math.max(1, st.channelCount || 2);
 }
-const chans = { ctrl: 2, live: 2 };
+const chans = { ctrl: 2, live: 2, beat: 2 };
 
 function disconnectAll(list) { for (const n of list) { try { n.disconnect(); } catch (e) {} try { n.stop && n.stop(); } catch (e) {} } }
 
@@ -537,8 +554,65 @@ async function applyRouting() {
     chans.live = n;
     if (src) liveSrcNodes = [src, ...route(src, n, liveMerger, [[S.liveL, 0], [S.liveR, 1]])];
   } catch (err) { $('routeErr').textContent = 'Live input: ' + err.message; }
+  if (!beatSrcNodes.length) await routeBeat(); else beatUI();   // leave a playing beat alone
   releaseUnusedStreams();
   chanUI();
+}
+
+// the beat: a tab's sound, a file, or spare inputs, straight to its output pair at its own level
+async function routeBeat() {
+  disconnectAll(beatSrcNodes); beatSrcNodes = [];
+  if (beatTab && S.beatDev !== 'tab') { beatTab.getTracks().forEach(t => t.stop()); beatTab = null; }
+  try {
+    let src = null, n = 2;
+    if (S.beatDev === 'file' && beatBuffer) {
+      src = new AudioBufferSourceNode(ctx, { buffer: beatBuffer, loop: true }); src.start(); n = beatBuffer.numberOfChannels;
+      beatSrcNodes = [src, ...route(src, n, beatMerger, n > 1 ? [[0, 0], [1, 1]] : [[0, 0], [0, 1]])];
+    } else if (S.beatDev === 'tab' && beatTab && beatTab.getAudioTracks().some(t => t.readyState === 'live')) {
+      src = new MediaStreamAudioSourceNode(ctx, { mediaStream: beatTab }); n = streamChannels(beatTab);
+      beatSrcNodes = [src, ...route(src, n, beatMerger, n > 1 ? [[0, 0], [1, 1]] : [[0, 0], [0, 1]])];
+    } else if (S.beatDev !== 'off' && S.beatDev !== 'file' && S.beatDev !== 'tab') {
+      const s = await getStream(S.beatDev); n = streamChannels(s);
+      chans.beat = n;
+      src = new MediaStreamAudioSourceNode(ctx, { mediaStream: s });
+      const [bl, br] = beatPair(n);
+      beatSrcNodes = [src, ...route(src, n, beatMerger, [[bl, 0], [br, 1]])];
+    }
+  } catch (err) { $('routeErr').textContent = 'Beat: ' + err.message; }
+  beatUI();
+}
+async function pickBeatTab() {
+  try {
+    const s = await navigator.mediaDevices.getDisplayMedia({
+      video: true, preferCurrentTab: false, selfBrowserSurface: 'exclude', systemAudio: 'include',
+      // the tab goes quiet itself, so its sound only comes through here (once, on LiveSkratch's output)
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: true },
+    });
+    s.getVideoTracks().forEach(t => t.stop());            // only the sound is needed
+    if (!s.getAudioTracks().length) { $('routeErr').textContent = 'Beat: no sound came with that share. Choose a tab and leave “Also share tab audio” on.'; return; }
+    if (beatTab) beatTab.getTracks().forEach(t => t.stop());
+    beatTab = s;
+    s.getAudioTracks()[0].addEventListener('ended', () => { beatTab = null; routeBeat(); });
+    await routeBeat();
+  } catch (err) { if (err.name !== 'NotAllowedError') $('routeErr').textContent = 'Beat: ' + err.message; }
+}
+// the chosen beat inputs, or the device's last two if it doesn't have them (a 2-channel phone or drum machine)
+const beatPair = (n) => (S.beatL < n && S.beatR < n) ? [S.beatL, S.beatR] : [Math.max(0, n - 2), n - 1];
+function beatUI() {
+  const d = S.beatDev, dev = d !== 'off' && d !== 'file' && d !== 'tab';
+  $('beatTabRow').style.display = d === 'tab' ? '' : 'none';
+  $('beatFileRow').style.display = d === 'file' ? '' : 'none';
+  $('beatChRow').style.display = dev ? '' : 'none';
+  document.querySelectorAll('.beatOn').forEach(e => { e.style.display = d === 'off' ? 'none' : ''; });
+  const fillN = (sel, n, val) => { sel.innerHTML = ''; for (let c = 0; c < n; c++) sel.add(new Option('In ' + (c + 1), c)); sel.value = Math.min(val, n - 1); };
+  if (dev) { const [bl, br] = beatPair(chans.beat); fillN($('beatL'), chans.beat, bl); fillN($('beatR'), chans.beat, br); }
+  const tabLive = beatTab && beatTab.getAudioTracks().some(t => t.readyState === 'live');
+  $('beatTabBtn').textContent = tabLive ? 'Choose another tab…' : 'Choose a tab…';
+  $('beatTabName').textContent = tabLive ? '● ' + (beatTab.getAudioTracks()[0].label || 'sharing') : '';
+  $('beatNote').textContent = d === 'off' ? 'A beat or track to scratch over. It plays straight through at its own level: never on the tape, never through the fader.'
+    : d === 'tab' ? 'A beat site or player in another tab (Chrome, Edge). That tab goes quiet and plays through here instead. On Windows, share the whole screen with its sound to bring in any app. The share stays on when this page is hidden; stop it from the browser’s bar.'
+    : d === 'file' ? (beatBuffer ? 'Plays round and round.' : 'Pick a file: it plays round and round.')
+    : `${chans.beat} channel${chans.beat > 1 ? 's' : ''} from this device. A drum machine, phone or beat app plugged into spare inputs.`;
 }
 
 // channel pickers: one entry per channel the browser gives us from that device
@@ -578,6 +652,8 @@ async function refreshDevices() {
   const inOpts = ins.map((d, i) => [d.deviceId, d.label || ('Input ' + (i + 1))]);
   fill($('ctrlDev'), [['sim', '◎ Virtual platter (test)'], ...inOpts], S.ctrlDev);
   fill($('liveDev'), [['test', '♫ Built-in “ahhh / fresh” loop'], ['file', '📂 Audio file…'], ...inOpts], S.liveDev);
+  fill($('beatDev'), [['off', 'Off'], ...(navigator.mediaDevices.getDisplayMedia ? [['tab', '🌐 Another tab (share its sound)']] : []), ['file', '📂 Audio file…'], ...inOpts], S.beatDev);
+  S.beatDev = $('beatDev').value;
   if ('setSinkId' in AudioContext.prototype) {
     fill($('outDev'), outs.map((d, i) => [d.deviceId === 'default' ? '' : d.deviceId, d.label || ('Output ' + (i + 1))]), S.outDev);
   } else $('outRow').style.display = 'none';
@@ -600,6 +676,10 @@ function rebuildOut() {
   for (let p = 0; p < pairs; p++) { const o = document.createElement('option'); o.value = p; o.textContent = `${2 * p + 1}–${2 * p + 2}`; sel.appendChild(o); }
   sel.value = S.outPair;
   $('outChNote').textContent = `${max} channels available`;
+  if (S.beatPair >= pairs) S.beatPair = -1;
+  const bsel = $('beatOut'); bsel.innerHTML = ''; bsel.add(new Option('With LiveSkratch', -1));
+  for (let p = 0; p < pairs; p++) bsel.add(new Option(`Outputs ${2 * p + 1}–${2 * p + 2}`, p));
+  bsel.value = S.beatPair;
   try {
     ctx.destination.channelCount = max;
     ctx.destination.channelCountMode = 'explicit';
@@ -609,8 +689,12 @@ function rebuildOut() {
   const mg = new ChannelMergerNode(ctx, { numberOfInputs: max });
   master.connect(sp);
   sp.connect(mg, 0, 2 * S.outPair); sp.connect(mg, 1, 2 * S.outPair + 1);
+  const bp = S.beatPair < 0 ? S.outPair : S.beatPair;
+  try { beatGain.disconnect(); } catch (e) {}
+  const bs = new ChannelSplitterNode(ctx, { numberOfOutputs: 2 });
+  beatGain.connect(bs); bs.connect(mg, 0, 2 * bp); bs.connect(mg, 1, 2 * bp + 1);
   mg.connect(ctx.destination);
-  outNodes = [sp, mg];
+  outNodes = [sp, bs, mg];
 }
 
 function showLatency() {
@@ -971,6 +1055,21 @@ $('ctrlDev').addEventListener('change', (e) => { S.ctrlDev = e.target.value; sav
 $('liveDev').addEventListener('change', (e) => { S.liveDev = e.target.value; save('liveDev'); applyRouting(); });
 $('outDev').addEventListener('change', (e) => { S.outDev = e.target.value; save('outDev'); setOutput(S.outDev); });
 $('outCh').addEventListener('change', (e) => { S.outPair = parseInt(e.target.value, 10); save('outPair'); rebuildOut(); });
+$('beatDev').addEventListener('change', (e) => {
+  S.beatDev = e.target.value; save('beatDev');
+  if (!node) return;
+  if (S.beatDev === 'tab' && !beatTab) pickBeatTab(); else routeBeat().then(releaseUnusedStreams);
+});
+$('beatTabBtn').addEventListener('click', () => { if (node) pickBeatTab(); });
+$('beatFile').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f || !ctx) return;
+  try { beatBuffer = await ctx.decodeAudioData(await f.arrayBuffer()); routeBeat(); }
+  catch (err) { $('routeErr').textContent = 'Beat: could not decode that file.'; }
+});
+for (const k of ['beatL', 'beatR']) $(k).addEventListener('change', (e) => { S[k] = parseInt(e.target.value, 10); save(k); if (node) routeBeat(); });
+$('beatOut').addEventListener('change', (e) => { S.beatPair = parseInt(e.target.value, 10); save('beatPair'); if (ctx) rebuildOut(); });
+slider('beatLevel', 'beatLevel', v => Math.round(v * 100) + '%', v => { if (beatGain) beatGain.gain.setTargetAtTime(v, ctx.currentTime, 0.02); });
+beatUI();
 $('liveFile').addEventListener('change', async (e) => {
   const f = e.target.files[0]; if (!f) return;
   try { fileBuffer = await ctx.decodeAudioData(await f.arrayBuffer()); applyRouting(); }
@@ -1116,6 +1215,7 @@ const HELP = {
       ['◉', 'Control signal', 'WOW tone: the LiveSkratch tone played by a WOW (its output is mono, so pick the one input it’s on). Stereo timecode: Serato or Traktor control vinyl or CDs, or the LiveSkratch timecode file played by an SC-1000 / SC-500. Timecode needs two inputs and tracks even more tightly.'],
       ['🔊', 'WOW volume up', 'Turn the WOW’s own volume most of the way up, then set the mixer channel’s gain so the WOW in meter reads strongly (about halfway or more) without clipping. Too quiet, and LiveSkratch hears hiss and bleed from your other sources over the tone: playback wobbles, scratches spin out, and calibration says Speed unsteady.'],
       ['♫', 'What you scratch', 'The built-in “ahhh / fresh” loop or any audio file, so you can practise without other gear, or a live input from your interface: pick its left and right inputs (the same input twice for a mono source).'],
+      ['🥁', 'Beat to scratch over', 'A beat or track that plays straight through at its own level, never on the tape and never through the fader. From another tab: a beat site or player in Chrome or Edge (on Windows, share the whole screen with its sound to bring in any app); that tab goes quiet and plays through here. From a file: played round and round. From spare interface inputs: a drum machine, phone or beat app plugged in. Out: with LiveSkratch, or its own output pair (say, to its own mixer channel). On a Mac, other apps’ sound already plays: set them to the same output device.'],
       ['◎', 'Virtual platter', 'Choose it as the control to scratch by dragging the on-screen platter. No deck needed.'],
       ['▸', 'Output', 'Pick an output your interface doesn’t mix with its own direct monitoring, or turn direct monitoring off, so you hear only the scratch and not the raw tone.'],
       ['⚠', 'Browser', 'Use Chrome or Firefox. Other browsers may pass only 2 channels in and out, so an interface’s other inputs and outputs (a TX-6’s 12, say) won’t show up. Switching the WOW from here needs Chrome or Edge.'],

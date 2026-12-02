@@ -14,6 +14,7 @@ final class AppHost: ObservableObject, ScratcherHost {
             settings.apply(to: processor)
             settings.save(key: AppHost.settingsKey)
             updateRouting()
+            if settings.playAlong != oldValue.playAlong { restart() }   // the session's mixing option only changes on a restart
         }
     }
     @Published private(set) var inputChannelNames: [String] = []
@@ -21,6 +22,7 @@ final class AppHost: ObservableObject, ScratcherHost {
     @Published private(set) var routeDescription = "Starting audio…"
     @Published private(set) var running = false
     @Published private(set) var loopName = ""
+    @Published private(set) var beatName = ""
     @Published var problem: String? = nil
 
     private let loops = LoopSlot()
@@ -35,6 +37,12 @@ final class AppHost: ObservableObject, ScratcherHost {
     private let outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>
     // render-thread copies of the routing (plain Ints)
     private var inCh = 0, outCh = 2, rCtrl = 0, rCtrlR = 1, rLiveL = 1, rLiveR = 1, rPair = 0
+    // the beat to scratch over: straight from inputs or a file to an output pair, never on the tape or through the fader
+    private let beatL: UnsafeMutablePointer<Float>, beatR: UnsafeMutablePointer<Float>
+    private var rBeatMode = 0, rBeatL = 2, rBeatR = 3, rBeatPair = -1   // mode: 0 off, 1 inputs, 2 file
+    private var rBeatGain: Float = 0.8
+    private var beatData: UnsafeMutablePointer<Float>? = nil, beatFrames = 0, beatPos = 0   // render-thread view of the beat file
+    private var beatLoop: TestLoop?, beatRetired: TestLoop?    // keep the file alive (and the last one, one swap longer)
     private var observers: [NSObjectProtocol] = []
     /// False while the app is in the background: the mic and the audio session stay off then, and nothing restarts them.
     private var foreground = true
@@ -44,8 +52,11 @@ final class AppHost: ObservableObject, ScratcherHost {
         processor = Processor(sr: 48000)
         outL = .allocate(capacity: maxFrames); outL.initialize(repeating: 0, count: maxFrames)
         outR = .allocate(capacity: maxFrames); outR.initialize(repeating: 0, count: maxFrames)
+        beatL = .allocate(capacity: maxFrames); beatL.initialize(repeating: 0, count: maxFrames)
+        beatR = .allocate(capacity: maxFrames); beatR.initialize(repeating: 0, count: maxFrames)
         settings.apply(to: processor)
         loadLoop()
+        loadBeat()
         let nc = NotificationCenter.default
         observers.append(nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] n in
             guard let self, let raw = n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
@@ -61,7 +72,10 @@ final class AppHost: ObservableObject, ScratcherHost {
             self?.restart()
         })
     }
-    deinit { au?.stopHardware(); au?.deallocateRenderResources(); freeInput(); outL.deallocate(); outR.deallocate() }
+    deinit {
+        au?.stopHardware(); au?.deallocateRenderResources(); freeInput()
+        outL.deallocate(); outR.deallocate(); beatL.deallocate(); beatR.deallocate()
+    }
 
     // MARK: loop
 
@@ -84,6 +98,37 @@ final class AppHost: ObservableObject, ScratcherHost {
             loops.install(TestLoop.synthetic(sampleRate: processor.sr), into: processor)
         }
         loopName = loops.current?.name ?? ""
+    }
+
+    // MARK: beat
+
+    /// Load the saved beat file (off the main thread: a few minutes of audio takes a moment to decode).
+    private func loadBeat() {
+        guard let name = settings.beatFile else { installBeat(nil); return }
+        let url = LoopLoader.storeDir.appendingPathComponent(name), sr = processor.sr
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let l = LoopLoader.load(url: url, sampleRate: sr, maxSeconds: LoopLoader.maxBeatSeconds)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if l == nil { self.problem = "Couldn't open your saved beat file." }
+                self.installBeat(l)
+            }
+        }
+    }
+    private func installBeat(_ l: TestLoop?) {
+        beatFrames = 0                       // the render thread stops reading before the pointer changes
+        beatData = l?.data
+        beatPos = 0
+        beatRetired = beatLoop; beatLoop = l
+        beatFrames = l?.frames ?? 0
+        beatName = l?.name ?? ""
+    }
+    /// Use a file as the beat (copied into the app, played round and round).
+    func setBeat(file: URL) {
+        guard let name = LoopLoader.importFile(file, prefix: "beat-") else { problem = "That file couldn't be copied."; return }
+        settings.beatFile = name
+        settings.beatSource = .file
+        loadBeat()
     }
 
     // MARK: start / stop
@@ -118,9 +163,12 @@ final class AppHost: ObservableObject, ScratcherHost {
         if au != nil { return }
         if !DispatchQueue.main.sync(execute: { self.foreground }) { return }   // went to the background while this was queued
         let s = AVAudioSession.sharedInstance()
+        let playAlong = DispatchQueue.main.sync { self.settings.playAlong }
+        // Play along: other apps (a beat app, a track) keep playing and mix with LiveSkratch, instead of being stopped.
+        var opts: AVAudioSession.CategoryOptions = micOK ? [.defaultToSpeaker, .allowBluetoothA2DP] : []
+        if playAlong { opts.insert(.mixWithOthers) }
         do {
-            try s.setCategory(micOK ? .playAndRecord : .playback, mode: .measurement,
-                              options: micOK ? [.defaultToSpeaker, .allowBluetoothA2DP] : [])
+            try s.setCategory(micOK ? .playAndRecord : .playback, mode: .measurement, options: opts)
             try? s.setPreferredSampleRate(48000)
             try? s.setPreferredIOBufferDuration(0.0025)     // ~120 frames: as low as the hardware allows
             try s.setActive(true)
@@ -136,6 +184,7 @@ final class AppHost: ObservableObject, ScratcherHost {
                 self.processor = Processor(sr: sr)
                 self.settings.apply(to: self.processor)
                 self.loadLoop()
+                self.loadBeat()          // the beat file is resampled to the engine rate too
             }
         }
         inCh = micOK ? s.inputNumberOfChannels : 0
@@ -228,6 +277,12 @@ final class AppHost: ObservableObject, ScratcherHost {
         rLiveL = min(st.liveLeft, last)
         rLiveR = min(st.liveRight, last)
         rPair = min(st.outPair, max(0, (outCh - 1) / 2))
+        // the chosen beat inputs, or the interface's last two if it doesn't have them
+        if st.beatLeft <= last && st.beatRight <= last { rBeatL = st.beatLeft; rBeatR = st.beatRight }
+        else { rBeatL = max(0, last - 1); rBeatR = last }
+        rBeatPair = st.beatPair < 0 ? -1 : min(st.beatPair, max(0, (outCh - 1) / 2))
+        rBeatGain = Float(st.beatLevel)
+        rBeatMode = st.beatSource == .input ? (inCh > 0 ? 1 : 0) : st.beatSource == .file ? 2 : 0
     }
 
     // MARK: render (audio thread)
@@ -237,6 +292,7 @@ final class AppHost: ObservableObject, ScratcherHost {
         let n = min(Int(frames), maxFrames)
         var ctrl: UnsafePointer<Float>? = nil, ctrlR: UnsafePointer<Float>? = nil
         var liveL: UnsafePointer<Float>? = nil, liveR: UnsafePointer<Float>? = nil
+        var inBeatL: UnsafePointer<Float>? = nil, inBeatR: UnsafePointer<Float>? = nil
         if inCh > 0, let list = inABL, let pull, inChans.count == inCh {
             for i in 0..<inCh {
                 list[i].mNumberChannels = 1
@@ -250,14 +306,35 @@ final class AppHost: ObservableObject, ScratcherHost {
                     UnsafePointer(list[i].mData?.assumingMemoryBound(to: Float.self) ?? inChans[i])
                 }
                 ctrl = ch(rCtrl); ctrlR = ch(rCtrlR); liveL = ch(rLiveL); liveR = ch(rLiveR)
+                if rBeatMode == 1 { inBeatL = ch(rBeatL); inBeatR = ch(rBeatR) }
             }
         }
         processor.render(frames: n, ctrl: ctrl, ctrlR: ctrlR, liveL: liveL, liveR: liveR, outL: outL, outR: outR)
+        // the beat: straight through at its own level, on LiveSkratch's pair (mixed in) or its own
+        var beat = false
+        let g = rBeatGain
+        if g > 0, rBeatMode == 1, let bl = inBeatL, let br = inBeatR {
+            for i in 0..<n { beatL[i] = bl[i] * g; beatR[i] = br[i] * g }
+            beat = true
+        } else if g > 0, rBeatMode == 2, beatFrames > 0, let d = beatData {
+            let frames = beatFrames
+            var pos = beatPos < frames ? beatPos : 0
+            for i in 0..<n {
+                beatL[i] = d[2 * pos] * g; beatR[i] = d[2 * pos + 1] * g
+                pos += 1; if pos >= frames { pos = 0 }
+            }
+            beatPos = pos
+            beat = true
+        }
+        let bPair = rBeatPair < 0 ? rPair : rBeatPair
+        if beat && bPair == rPair { for i in 0..<n { outL[i] += beatL[i]; outR[i] += beatR[i] } }
         let out = UnsafeMutableAudioBufferListPointer(data)
         for i in 0..<out.count {
             guard let p = out[i].mData?.assumingMemoryBound(to: Float.self) else { continue }
             if i == 2 * rPair { p.update(from: outL, count: n) }
             else if i == 2 * rPair + 1 { p.update(from: outR, count: n) }
+            else if beat && i == 2 * bPair { p.update(from: beatL, count: n) }
+            else if beat && i == 2 * bPair + 1 { p.update(from: beatR, count: n) }
             else { p.update(repeating: 0, count: n) }
         }
         return noErr

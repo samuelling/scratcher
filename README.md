@@ -81,6 +81,14 @@ These are examples of the kind of gear that fits, not endorsements, and not all 
 
 **In a browser**, use Chrome or Firefox: other browsers may pass only 2 channels in and out.
 
+## Beat to scratch over
+
+A beat or track that plays straight through at its own level, never on the tape and never through the fader, on LiveSkratch's output pair or its own.
+
+- **iPhone / iPad:** *Play along with other apps* (on by default) keeps a beat app playing while LiveSkratch runs: start the beat there, then come back. Or bring a beat in on spare interface inputs, or load a file (up to 4 minutes, looped). With the built-in mic, wear headphones, or the mic hears the beat.
+- **Web:** another browser tab (Chrome, Edge; it goes quiet and plays through LiveSkratch instead; on Windows, share the whole screen with its sound for any app), a file, or spare interface inputs.
+- **AUv3:** put the beat on its own channel in the host.
+
 ## Invisible Hands (web)
 
 The Hands card (Scratch tab) puts LiveSkratch in an [Invisible Hands](https://linglab.org/invisiblehands/) room. "Send the scratch to…" cables what the record is doing (platter speed, how hard you're scratching, platter angle, direction, how far behind live, the fader) to any control of another app in the room. Apps open in the same browser on linglab.org follow every move directly; apps elsewhere follow through the relay, about 20 times a second. Other apps can scratch LiveSkratch back (with the virtual platter as the controller), cut its sound, switch Live, Record and Loop, and jump to now. Skreen has the same card. The iOS app doesn't have it yet: the library has no Swift client.

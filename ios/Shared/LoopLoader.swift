@@ -4,10 +4,12 @@ import AVFoundation
 enum LoopLoader {
     static let maxSeconds = 30.0
 
-    static func load(url: URL, sampleRate sr: Double) -> TestLoop? {
+    static let maxBeatSeconds = 240.0   // a beat file: up to 4 minutes (about 90 MB at 48 kHz)
+
+    static func load(url: URL, sampleRate sr: Double, maxSeconds limit: Double = LoopLoader.maxSeconds) -> TestLoop? {
         guard let f = try? AVAudioFile(forReading: url) else { return nil }
         let inFmt = f.processingFormat
-        let inFrames = AVAudioFrameCount(min(Double(f.length), maxSeconds * inFmt.sampleRate))
+        let inFrames = AVAudioFrameCount(min(Double(f.length), limit * inFmt.sampleRate))
         guard inFrames > 0, let inBuf = AVAudioPCMBuffer(pcmFormat: inFmt, frameCapacity: inFrames) else { return nil }
         do { try f.read(into: inBuf, frameCount: inFrames) } catch { return nil }
         guard let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sr, channels: 2, interleaved: false),
@@ -37,14 +39,14 @@ enum LoopLoader {
     }
 
     /// Copy a picked file into the app and return the stored copy's file name.
-    static func importFile(_ url: URL) -> String? {
+    static func importFile(_ url: URL, prefix: String = "loop-") -> String? {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        let name = "loop-" + url.lastPathComponent
+        let name = prefix + url.lastPathComponent
         let dst = storeDir.appendingPathComponent(name)
         // remove older imports
         for f in (try? FileManager.default.contentsOfDirectory(at: storeDir, includingPropertiesForKeys: nil)) ?? []
-        where f.lastPathComponent.hasPrefix("loop-") { try? FileManager.default.removeItem(at: f) }
+        where f.lastPathComponent.hasPrefix(prefix) { try? FileManager.default.removeItem(at: f) }
         do { try FileManager.default.copyItem(at: url, to: dst); return name } catch { return nil }
     }
 }

@@ -58,6 +58,8 @@ enum HelpText {
                 sections.append(HelpSection("In AUM or another host", [
                     HelpItem(icon: "cable.connector", title: "Inputs",
                              text: "Make a stereo channel from two interface inputs: one carries the WOW, the other the audio you want to scratch. Insert LiveSkratch on it and choose which side the WOW is on."),
+                    HelpItem(icon: "music.note.list", title: "Beat to scratch over",
+                             text: "Put the beat on its own channel in your host (a drum machine plugin, a beat app or a file player) and mix it with LiveSkratch's channel there. It doesn't go through LiveSkratch, so it is never on the tape or cut by the fader."),
                     HelpItem(icon: "pianokeys", title: "MIDI",
                              text: "Crossfader, Cut, Loop (freeze), Jump to now, Output gain and Source are plugin parameters: map them to MIDI in your host."),
                 ]))
@@ -67,6 +69,8 @@ enum HelpText {
                              text: "Plug the WOW into one input of your audio interface and the audio you want to scratch into another. Then pick them here: WOW input, and Live input L and R (the same channel twice for a mono source)."),
                     HelpItem(icon: "speaker.wave.3", title: "WOW volume up",
                              text: "Turn the WOW's own volume most of the way up, then set the mixer channel's gain so the WOW in meter reads strongly (about halfway or more) without clipping. Too quiet, and LiveSkratch hears hiss and bleed from your other sources over the tone: playback wobbles, scratches spin out, and calibration says Speed unsteady."),
+                    HelpItem(icon: "music.note.list", title: "Beat to scratch over",
+                             text: "Play along with other apps (on by default) keeps a beat app playing while you scratch: start the beat in that app, then come back to LiveSkratch. Or bring a beat in on spare interface inputs (a drum machine, another phone), or load a file (up to 4 minutes, looped). The beat plays straight through at its own level, never on the tape and never through the fader. Out: with LiveSkratch, or its own output pair. With the built-in mic, wear headphones, or the mic hears the beat and it ends up on the tape."),
                     HelpItem(icon: "speaker.wave.2", title: "Output",
                              text: "Pick an output your interface doesn't mix with its own direct monitoring, or turn direct monitoring off, so you hear only the scratch and not the raw tone."),
                     HelpItem(icon: "pause.circle", title: "Off screen",
