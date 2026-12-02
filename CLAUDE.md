@@ -23,6 +23,10 @@ Differences that are platform limits, not gaps:
 
 `invisible-hands.js` is a copy of the library from samuelling/invisiblehands; refresh it from there when the library changes. LiveSkratch's outputs, controls and cables are in `src/app.html` ("Invisible Hands: the scratch moves other apps"), the same block as Skreen's (samuelling/skreen): a change to one goes into the other. Send to peers on the local lane every frame; throttle everything else to 20 a second.
 
+## Beat to scratch over
+
+Web: `routeBeat`, `pickBeatTab`, `beatUI` in `src/app.html`, the same code as Skreen's: a change to one goes into the other. iOS: `BeatSection` (ios/App/LiveSkratchApp.swift) and the beat in `AppHost.render`; "Play along with other apps" is `.mixWithOthers` on the session.
+
 ## Tests
 
 - DSP: `swiftc -O ios/Core/*.swift ios/Tests/main.swift -o /tmp/scratcher-tests && /tmp/scratcher-tests`
