@@ -82,7 +82,7 @@ enum HelpText {
                     HelpItem(icon: "arrow.left.arrow.right", title: "Normal ↔ LiveSkratch",
                              text: "LiveSkratch mode puts your own beats and samples aside on the WOW, loads the control tone and pilot beat, and sets the fader to cut the beat. Normal puts everything back exactly as it was."),
                     HelpItem(icon: "power", title: "Then unplug and restart",
-                             text: "When the switch says Done, unplug the WOW (the iPhone has no eject button, and everything has already been written) and turn it off and on: it only reads its files when it starts."),
+                             text: "A switch takes about a minute: the WOW saves to its card slowly, and unplugging it sooner loses the switch. When it says Done, unplug the WOW (the iPhone has no eject button; Done means it's saved) and turn it off and on: it only reads its files when it starts."),
                     HelpItem(icon: "exclamationmark.triangle", title: "Hear a drum beat?",
                              text: "In LiveSkratch mode the WOW should play no beat you can hear (the pilot is a faint 18 kHz tone). A drum beat means your own beats are still on it, and the app will read them as wild platter movement. WOW setup lists anything left over: tap Put them aside now, then restart the WOW."),
                 ]))
@@ -239,7 +239,7 @@ struct WalkthroughView: View {
             "Plug the WOW into this device with USB-C.",
             "Setup tab → WOW setup → Choose the WOW drive. In Files: Browse → Locations → the WOW, then Open.",
             "Flip the switch to LiveSkratch.",
-            "Unplug the WOW and restart it. Switch back to Normal the same way whenever you like: your beats and samples come back exactly as they were.",
+            "Wait for Done (about a minute), then unplug the WOW and restart it. Switch back to Normal the same way whenever you like: your beats and samples come back exactly as they were.",
             "Using timecode instead? Skip this step.",
         ]),
         WalkthroughPage(icon: "cable.connector", title: "2 · Plug in", steps: [

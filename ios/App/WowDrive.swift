@@ -135,6 +135,7 @@ struct WowDrive {
         syncToCard([ctrlDst, pilotDst, settingsURL, markerURL, backupURL])
         progress("Checking the WOW…")
         try verifyLiveSkratch()
+        settle(progress)
         let what = parked > 0 ? " Put \(parked) file\(parked == 1 ? "" : "s") of yours aside in LiveSkratch/parked." : ""
         return "LiveSkratch mode.\(what) Checked: samples has only the control tone, beats only the pilot."
     }
@@ -191,6 +192,7 @@ struct WowDrive {
         syncToCard([settingsURL] + moved)
         progress("Checking the WOW…")
         try verifyNormal()
+        settle(progress)
         return "Normal mode. Restored your settings" + (restored > 0 ? " and \(restored) file\(restored == 1 ? "" : "s")." : ".") + note
     }
 
@@ -228,14 +230,24 @@ struct WowDrive {
     /// out now: each file written, and each folder whose list of files changed (moves and deletes live there), and ask
     /// the drive itself to empty its write cache (F_FULLFSYNC). Then wait a moment and do the folders again.
     private func syncToCard(_ files: [URL]) {
-        let parked = keepURL.appendingPathComponent("parked")
-        let dirs = [root, root.appendingPathComponent("samples"), root.appendingPathComponent("beats"),
-                    keepURL, parked, parked.appendingPathComponent("samples"), parked.appendingPathComponent("beats")]
         for u in files + dirs { WowDrive.fullSync(u) }
         Darwin.sync()
-        Thread.sleep(forTimeInterval: 2)
-        for u in dirs { WowDrive.fullSync(u) }
-        Darwin.sync()
+    }
+    private var dirs: [URL] {
+        let parked = keepURL.appendingPathComponent("parked")
+        return [root, root.appendingPathComponent("samples"), root.appendingPathComponent("beats"),
+                keepURL, parked, parked.appendingPathComponent("samples"), parked.appendingPathComponent("beats")]
+    }
+
+    /// Even after all that, the WOW takes its time saving to its card: unplugged at once, it lost everything; after a
+    /// minute it kept it all (Dec 4). So hold "don't unplug" for that long, nudging the drive along every few seconds.
+    static let settleSeconds = 60
+    private func settle(_ progress: (String) -> Void) {
+        for left in stride(from: WowDrive.settleSeconds, to: 0, by: -1) {
+            progress("Letting the WOW save to its card: \(left) s")
+            if left % 10 == 0 { for u in dirs { WowDrive.fullSync(u) }; Darwin.sync() }
+            Thread.sleep(forTimeInterval: 1)
+        }
     }
     /// fsync a file or folder all the way to the drive. F_FULLFSYNC also flushes the drive's own cache; fall back to fsync.
     static func fullSync(_ u: URL) {

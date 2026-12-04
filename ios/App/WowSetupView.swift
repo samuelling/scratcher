@@ -148,7 +148,7 @@ struct WowSetupSection: View {
                 }
             }
             if wow.done && !wow.busy {
-                Label("Done. Unplug the WOW now, then turn it off and on: it only reads its files when it starts.",
+                Label("Done: saved on the WOW. Unplug it now, then turn it off and on: it only reads its files when it starts.",
                       systemImage: "checkmark.circle.fill")
                     .font(.subheadline.weight(.semibold)).foregroundStyle(.green)
             }
@@ -170,8 +170,8 @@ struct WowSetupSection: View {
             Text(wow.driveName == nil
                  ? "Plug the WOW in with USB-C so it shows up in Files, then choose its drive. You only do this once."
                  : wow.mode == .normal
-                    ? "Normal: your own beats, samples and settings, with the fader cutting the samples only, so the beat always plays. Switching puts all of them aside in a LiveSkratch folder on the WOW and puts them back when you switch back. After switching, unplug the WOW and restart it."
-                    : "LiveSkratch: control tone as the sample, pilot as the beat, fader cuts the beat, effects off. If you hear a drum beat, your own beats are still on it: tap Put them aside now. After switching, unplug the WOW and restart it.")
+                    ? "Normal: your own beats, samples and settings, with the fader cutting the samples only, so the beat always plays. Switching puts all of them aside in a LiveSkratch folder on the WOW and puts them back when you switch back. A switch takes about a minute, because the WOW saves to its card slowly: wait for Done, then unplug the WOW and restart it."
+                    : "LiveSkratch: control tone as the sample, pilot as the beat, fader cuts the beat, effects off. If you hear a drum beat, your own beats are still on it: tap Put them aside now. Wait for Done (about a minute), then unplug the WOW and restart it.")
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { r in
             if case .success(let url) = r { wow.choose(url) }
