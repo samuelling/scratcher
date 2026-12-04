@@ -111,6 +111,7 @@ class ScratchEngine {
     this.vs = 0;                 // smoothed velocity
     this.smoothMs = 2;
     this.lockEnabled = true;
+    this.held = false;           // a hand is on the (virtual) record: follow it exactly, no 1x lock and no snap back
     this.locked = false;
     this.steadyCount = 0;
     this.mode = 'snap';          // 'snap' (Live: back to now after a scratch) | 'stay' (Record: the needle stays where you leave it)
@@ -179,7 +180,7 @@ class ScratchEngine {
     let rate = this.vs;
 
     // steady 1x lock (motor running, hands off)
-    if (this.lockEnabled) {
+    if (this.lockEnabled && !this.held) {   // steady time only counts once the hand is off
       const dev = Math.abs(this.vs - 1);
       if (dev < 0.03) this.steadyCount++; else this.steadyCount = 0;
       if (this.locked && dev > 0.06) this.locked = false;

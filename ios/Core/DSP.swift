@@ -242,6 +242,7 @@ public final class ScratchEngine {
     public private(set) var vs = 0.0
     public var smoothMs = 2.0
     public var lockEnabled = true
+    public var held = false                           // a hand is on the (virtual) record: follow it exactly, no 1x lock and no snap back
     public private(set) var locked = false
     var steadyCount = 0
     public var mode: ReturnMode = .snap               // snap = Live (back to now after a scratch), stay = Record (needle stays put)
@@ -320,7 +321,7 @@ public final class ScratchEngine {
         let k = 1 - exp(-1 / (max(0.05, smoothMs) * 0.001 * sr))
         vs += (v - vs) * k
         var r = vs
-        if lockEnabled {
+        if lockEnabled && !held {                     // steady time only counts once the hand is off
             let dev = abs(vs - 1)
             if dev < 0.03 { steadyCount += 1 } else { steadyCount = 0 }
             if locked && dev > 0.06 { locked = false }

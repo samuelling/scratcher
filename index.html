@@ -497,6 +497,7 @@ class ScratchEngine {
     this.vs = 0;                 // smoothed velocity
     this.smoothMs = 2;
     this.lockEnabled = true;
+    this.held = false;           // a hand is on the (virtual) record: follow it exactly, no 1x lock and no snap back
     this.locked = false;
     this.steadyCount = 0;
     this.mode = 'snap';          // 'snap' (Live: back to now after a scratch) | 'stay' (Record: the needle stays where you leave it)
@@ -565,7 +566,7 @@ class ScratchEngine {
     let rate = this.vs;
 
     // steady 1x lock (motor running, hands off)
-    if (this.lockEnabled) {
+    if (this.lockEnabled && !this.held) {   // steady time only counts once the hand is off
       const dev = Math.abs(this.vs - 1);
       if (dev < 0.03) this.steadyCount++; else this.steadyCount = 0;
       if (this.locked && dev > 0.06) this.locked = false;
@@ -859,6 +860,7 @@ class FlutterProcessor extends AudioWorkletProcessor {
     const vfx = this.vf.hamster ? 1 - this.vf.x : this.vf.x;
     const vfGain = this.pad.on ? (this.pad.open ? 1 : 0) : 1 - faderCurve(vfx, this.vf.cut, this.vf.cut + this.vf.width);
 
+    e.held = sim.on && sim.hand;   // a hand (yours or a remote one) on the virtual platter: Live doesn't snap back under it
     for (let i = 0; i < N; i++) {
       let c = ctrlIn ? ctrlIn[i] : 0;
       let c2 = ctrlInR ? ctrlInR[i] : 0;
@@ -1570,7 +1572,7 @@ function playModeUI() {
   const m = st.frozen ? 'loop' : S.mode === 'stay' ? 'record' : 'live';
   if (m === lastPlay) return; lastPlay = m;
   $('playMode').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === m));
-  $('playNote').textContent = m === 'live' ? 'Live: after a scratch the needle jumps back to now once the platter is back at normal speed.'
+  $('playNote').textContent = m === 'live' ? 'Live: after a scratch the needle jumps back to now once you let go and the platter is back at normal speed.'
     : m === 'record' ? 'Record: like a normal record. The needle stays wherever you leave it, anywhere on the tape, and plays from there.'
     : 'Loop: the tape stops recording and holds still, so you can scratch over it again and again.';
 }
@@ -1782,7 +1784,7 @@ const HELP = {
     ]],
     ['Playing', [
       ['▮', 'Fader pad', 'An on-screen cut switch, like a PT01’s: press it to chop the sound in rhythm with your scratches. It works together with the WOW’s own fader: sound plays only when both are open. On the Feel tab you can make pressing open the sound instead, or switch to a slider.'],
-      ['◉', 'Live', 'Live: after a scratch the needle jumps back to now once the platter is back at normal speed. For cutting up whatever is playing right now.'],
+      ['◉', 'Live', 'Live: after a scratch the needle jumps back to now once you let go and the platter is back at normal speed (never while your hand is on the virtual platter). For cutting up whatever is playing right now.'],
       ['●', 'Record', 'Record: like a normal record. The needle stays wherever you leave it and plays on from there, anywhere on the tape (45 s to 5 min back, set in Feel).'],
       ['↻', 'Loop', 'Loop: the tape stops recording and holds still, so you can scratch the same stretch again and again, up to the whole tape. Tap Live or Record to carry on.'],
       ['⇥', 'Now', 'Jumps the needle to right now, in any mode.'],
@@ -1832,7 +1834,7 @@ const HELP = {
   feel: ['Feel', [
     ['Feel', [
       ['∿', 'Smoothing', 'Lower is tighter and more immediate; higher is smoother but slightly laggy.'],
-      ['↩', 'Live: snap back after', 'In Live, how long the platter must be back at normal speed before the needle jumps to now.'],
+      ['↩', 'Live: snap back after', 'In Live, how long the platter must be back at normal speed before the needle jumps to now. With the virtual platter it counts from when you let go.'],
       ['⊙', '1× lock', 'When the platter runs at motor speed, play exactly in time with live audio so it never drifts.'],
       ['▭', 'Memory', 'How far back you can scratch: 45 s, 2 min or 5 min of what came in. Changing it starts a fresh tape.'],
       ['↻', 'Loop length, Loop ends', 'How much Loop holds, up to the whole tape, and whether the needle wraps round at the ends or stops like a record’s run-out groove.'],

@@ -163,6 +163,7 @@ public final class Processor {
         let span = 2 * Double.pi * Tone.amCycles
         let stereo = control == .timecode
 
+        eng.held = simOn && simHand                   // a hand on the virtual platter: Live doesn't snap back under it
         for i in 0..<frames {
             var c = Double(ctrl?[i] ?? 0)
             var c2 = Double(ctrlR?[i] ?? 0)

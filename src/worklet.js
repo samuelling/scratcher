@@ -105,6 +105,7 @@ class FlutterProcessor extends AudioWorkletProcessor {
     const vfx = this.vf.hamster ? 1 - this.vf.x : this.vf.x;
     const vfGain = this.pad.on ? (this.pad.open ? 1 : 0) : 1 - faderCurve(vfx, this.vf.cut, this.vf.cut + this.vf.width);
 
+    e.held = sim.on && sim.hand;   // a hand (yours or a remote one) on the virtual platter: Live doesn't snap back under it
     for (let i = 0; i < N; i++) {
       let c = ctrlIn ? ctrlIn[i] : 0;
       let c2 = ctrlInR ? ctrlInR[i] : 0;
