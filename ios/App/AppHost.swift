@@ -15,6 +15,7 @@ final class AppHost: ObservableObject, ScratcherHost {
             settings.save(key: AppHost.settingsKey)
             updateRouting()
             if settings.playAlong != oldValue.playAlong { restart() }   // the session's mixing option only changes on a restart
+            else if settings.virtualPlatter != oldValue.virtualPlatter { audioQueue.async { [weak self] in self?.applySessionMode() } }
         }
     }
     @Published private(set) var inputChannelNames: [String] = []
@@ -159,6 +160,18 @@ final class AppHost: ObservableObject, ScratcherHost {
     }
     private func onMain(_ f: @escaping () -> Void) { DispatchQueue.main.async(execute: f) }
 
+    /// Measurement mode turns off iOS's own sound processing for the whole route: it keeps a control tone or timecode
+    /// coming in through the built-in mic clean, but it also takes the speaker's tuning and loudness away from everything
+    /// playing, a beat app included (quieter, thinner). So it's on only when a real control signal comes in through
+    /// the built-in mic; everything else (an interface, the virtual platter) gets iOS's normal mode.
+    private func applySessionMode() {
+        let s = AVAudioSession.sharedInstance()
+        let virtual = DispatchQueue.main.sync { self.settings.virtualPlatter }
+        let builtInMic = s.currentRoute.inputs.contains { $0.portType == .builtInMic }
+        let want: AVAudioSession.Mode = (s.category == .playAndRecord && builtInMic && !virtual) ? .measurement : .default
+        if s.mode != want { try? s.setMode(want) }
+    }
+
     private func startOnQueue(micOK: Bool) {
         if au != nil { return }
         if !DispatchQueue.main.sync(execute: { self.foreground }) { return }   // went to the background while this was queued
@@ -168,12 +181,13 @@ final class AppHost: ObservableObject, ScratcherHost {
         var opts: AVAudioSession.CategoryOptions = micOK ? [.defaultToSpeaker, .allowBluetoothA2DP] : []
         if playAlong { opts.insert(.mixWithOthers) }
         do {
-            try s.setCategory(micOK ? .playAndRecord : .playback, mode: .measurement, options: opts)
+            try s.setCategory(micOK ? .playAndRecord : .playback, mode: .default, options: opts)
             try? s.setPreferredSampleRate(48000)
             try? s.setPreferredIOBufferDuration(0.0025)     // ~120 frames: as low as the hardware allows
             try s.setActive(true)
             if micOK { try? s.setPreferredInputNumberOfChannels(s.maximumInputNumberOfChannels) }
             try? s.setPreferredOutputNumberOfChannels(s.maximumOutputNumberOfChannels)
+            applySessionMode()
         } catch {
             let m = "Audio session: \(error.localizedDescription)"
             onMain { self.problem = m }; return
