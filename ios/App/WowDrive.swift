@@ -239,9 +239,9 @@ struct WowDrive {
                 keepURL, parked, parked.appendingPathComponent("samples"), parked.appendingPathComponent("beats")]
     }
 
-    /// Even after all that, the WOW takes its time saving to its card: unplugged at once, it lost everything; after a
-    /// minute it kept it all (Dec 4). So hold "don't unplug" for that long, nudging the drive along every few seconds.
-    static let settleSeconds = 60
+    /// Even after all that, the WOW takes its time saving to its card: unplugged at once, it lost everything; after
+    /// 30 s it kept it all (Dec 4). So hold "don't unplug" for that plus a margin, nudging the drive every 10 s.
+    static let settleSeconds = 40
     private func settle(_ progress: (String) -> Void) {
         for left in stride(from: WowDrive.settleSeconds, to: 0, by: -1) {
             progress("Letting the WOW save to its card: \(left) s")
