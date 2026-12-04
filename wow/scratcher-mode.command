@@ -127,8 +127,8 @@ else
 fi
 
 say ""
-if ask "Eject the WOW now?"; then
-  diskutil eject "$WOW" >/dev/null 2>&1 && say "Ejected." || say "Couldn't eject — eject it in Finder."
-fi
+# Always eject: unplugging without it can leave the switch only in the Mac's memory, not on the card.
+say "Ejecting the WOW so everything is written to its card…"
+diskutil eject "$WOW" >/dev/null 2>&1 && say "Ejected. You can unplug it now." || say "Couldn't eject — eject it in Finder before you unplug it."
 say "Restart the WOW so it reloads settings and files."
 read -r -p "Press Return to close." _

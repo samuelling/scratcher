@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 /// Switches a connected WOW between Normal and LiveSkratch mode by editing its card directly:
 /// the same job as wow/scratcher-mode.command, but everything it keeps (the settings backup and your
@@ -131,7 +132,7 @@ struct WowDrive {
         try Data(ISO8601DateFormatter().string(from: Date()).utf8).write(to: markerURL)
         cleanDotFiles()
         progress("Writing everything out to the card…")
-        flush([ctrlDst, pilotDst, settingsURL, markerURL])
+        syncToCard([ctrlDst, pilotDst, settingsURL, markerURL, backupURL])
         progress("Checking the WOW…")
         try verifyLiveSkratch()
         let what = parked > 0 ? " Put \(parked) file\(parked == 1 ? "" : "s") of yours aside in LiveSkratch/parked." : ""
@@ -171,6 +172,7 @@ struct WowDrive {
             try? fm.removeItem(at: root.appendingPathComponent("beats").appendingPathComponent(name))
         }
         var restored = 0
+        var moved: [URL] = []
         var back: [(String, URL)] = []
         for sub in ["samples", "beats"] {
             let src = keepURL.appendingPathComponent("parked").appendingPathComponent(sub)
@@ -180,14 +182,33 @@ struct WowDrive {
         }
         for (sub, f) in back {
             progress("Putting your files back: \(restored + 1) of \(back.count) (\(sub)/\(f.lastPathComponent))")
-            try moveKeepingBoth(f, into: root.appendingPathComponent(sub)); restored += 1
+            moved.append(try moveKeepingBoth(f, into: root.appendingPathComponent(sub))); restored += 1
         }
         try? fm.removeItem(at: root.appendingPathComponent(WowDrive.marker))
         try? fm.removeItem(at: root.appendingPathComponent(WowDrive.legacyMarker))
         cleanDotFiles()
         progress("Writing everything out to the card…")
-        flush([settingsURL])
+        syncToCard([settingsURL] + moved)
+        progress("Checking the WOW…")
+        try verifyNormal()
         return "Normal mode. Restored your settings" + (restored > 0 ? " and \(restored) file\(restored == 1 ? "" : "s")." : ".") + note
+    }
+
+    /// Read the WOW back after switching to Normal, the same check as LiveSkratch's.
+    func verifyNormal() throws {
+        var problems: [String] = []
+        if fm.fileExists(atPath: root.appendingPathComponent("samples").appendingPathComponent(WowDrive.controlName).path) { problems.append("the control tone is still in samples") }
+        if fm.fileExists(atPath: root.appendingPathComponent("beats").appendingPathComponent(WowDrive.pilotName).path) { problems.append("the pilot is still in beats") }
+        var left = 0
+        for sub in ["samples", "beats"] {
+            let dir = keepURL.appendingPathComponent("parked").appendingPathComponent(sub)
+            left += ((try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []).filter { !$0.lastPathComponent.hasPrefix(".") }.count
+        }
+        if left > 0 { problems.append("\(left) of your files are still in LiveSkratch/parked") }
+        let now = currentValues()
+        for (k, v) in WowDrive.normalValues where now[k] != v { problems.append("\(k) is \(now[k] ?? "missing"), not \(v)") }
+        if mode != .normal { problems.append("it still says LiveSkratch") }
+        if !problems.isEmpty { throw WowError.incomplete(problems.joined(separator: "; ")) }
     }
 
     // MARK: helpers
@@ -202,9 +223,26 @@ struct WowDrive {
         return re.stringByReplacingMatches(in: text, range: range, withTemplate: "$1" + NSRegularExpression.escapedTemplate(for: value))
     }
 
-    /// iOS has no eject: push what was written out to the card now, so unplugging straight after is safe.
-    private func flush(_ urls: [URL]) {
-        for u in urls { if let h = try? FileHandle(forUpdating: u) { try? h.synchronize(); try? h.close() } }
+    /// iOS has no eject, and it can keep a USB drive's changes in memory until the drive is released, so unplugging
+    /// right after a switch used to lose all of it (Dec 4: the app said Done, the card was untouched). Push everything
+    /// out now: each file written, and each folder whose list of files changed (moves and deletes live there), and ask
+    /// the drive itself to empty its write cache (F_FULLFSYNC). Then wait a moment and do the folders again.
+    private func syncToCard(_ files: [URL]) {
+        let parked = keepURL.appendingPathComponent("parked")
+        let dirs = [root, root.appendingPathComponent("samples"), root.appendingPathComponent("beats"),
+                    keepURL, parked, parked.appendingPathComponent("samples"), parked.appendingPathComponent("beats")]
+        for u in files + dirs { WowDrive.fullSync(u) }
+        Darwin.sync()
+        Thread.sleep(forTimeInterval: 2)
+        for u in dirs { WowDrive.fullSync(u) }
+        Darwin.sync()
+    }
+    /// fsync a file or folder all the way to the drive. F_FULLFSYNC also flushes the drive's own cache; fall back to fsync.
+    static func fullSync(_ u: URL) {
+        let fd = open(u.path, O_RDONLY)
+        guard fd >= 0 else { return }
+        if fcntl(fd, F_FULLFSYNC) == -1 { _ = fsync(fd) }
+        close(fd)
     }
     private func readSettings() throws -> String {
         if let t = try? String(contentsOf: settingsURL, encoding: .utf8) { return t }
@@ -216,8 +254,11 @@ struct WowDrive {
         try fm.copyItem(at: src, to: dst)
     }
     /// Move a file or folder into `dir`. Never overwrites: a name already there gets " 2", " 3"… so none of your files is lost.
-    private func moveKeepingBoth(_ src: URL, into dir: URL) throws {
-        try fm.moveItem(at: src, to: WowDrive.freeName(for: src.lastPathComponent, in: dir, fm: fm))
+    @discardableResult
+    private func moveKeepingBoth(_ src: URL, into dir: URL) throws -> URL {
+        let dst = WowDrive.freeName(for: src.lastPathComponent, in: dir, fm: fm)
+        try fm.moveItem(at: src, to: dst)
+        return dst
     }
     static func freeName(for name: String, in dir: URL, fm: FileManager) -> URL {
         var dst = dir.appendingPathComponent(name)

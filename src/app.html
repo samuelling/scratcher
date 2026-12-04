@@ -1393,7 +1393,7 @@ async function wowRefresh(msg, done) {
     const mode = await wowMode(), t = await readText(wowDir, wowSettings), m = mode === 'normal' ? 'normal' : 'liveskratch';
     $('wowMode').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === m));
     $('wowName').textContent = wowDir.name; $('wowName').className = 'calres good';
-    $('wowState').innerHTML = (done ? '<span class="calres good" style="font-size:15px">✓ Done. Eject the WOW (or just unplug it), then turn it off and on: it only reads its files when it starts.</span><br>' : '') +
+    $('wowState').innerHTML = (done ? '<span class="calres good" style="font-size:15px">✓ Done. Eject the WOW first (Finder’s eject button), then unplug it and turn it off and on: it only reads its files when it starts. Unplugging without ejecting can lose the switch.</span><br>' : '') +
       (msg ? esc(msg) + '<br>' : '') + `Now: <b>${mode === 'normal' ? 'Normal' : 'LiveSkratch'}</b>` +
       (mode === 'liveskratch-mac' ? ' (set by the Mac script)' : '') +
       ` · fader_left = ${esc(getKey(t, 'fader_left'))}, fader_right = ${esc(getKey(t, 'fader_right'))}`;
@@ -1523,6 +1523,22 @@ async function toNormal() {
   }
   await tryRemove(wowDir, WOW.marker); await tryRemove(wowDir, WOW.legacyMarker);
   await cleanDotFiles();
+  // read it back, the same check as LiveSkratch's
+  wowStep('Checking the WOW…');
+  const problems = [];
+  if (await exists(samples, WOW.control)) problems.push('the control tone is still in samples');
+  if (await exists(beats, WOW.pilot)) problems.push('the pilot is still in beats');
+  let left = 0;
+  if (keep && await exists(keep, 'parked', 'dir')) {
+    const pk = await keep.getDirectoryHandle('parked');
+    for (const sub of ['samples', 'beats']) if (await exists(pk, sub, 'dir'))
+      for await (const [name] of (await pk.getDirectoryHandle(sub)).entries()) if (!name.startsWith('.')) left++;
+  }
+  if (left) problems.push(`${left} of your files are still in LiveSkratch/parked`);
+  const t2 = await readText(wowDir, wowSettings);
+  for (const [k, v] of WOW.normalValues) if (getKey(t2, k) !== v) problems.push(`${k} is ${getKey(t2, k)}, not ${v}`);
+  if ((await wowMode()) !== 'normal') problems.push('it still says LiveSkratch');
+  if (problems.length) throw new Error(problems.join('; ') + '. Press Normal again to retry.');
   return 'Normal mode. Restored your settings' + (restored ? ` and ${restored} file${restored === 1 ? '' : 's'}.` : '.') + note;
 }
 // Switch, or re-apply LiveSkratch to put aside files that are still on the WOW.
