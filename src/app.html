@@ -1690,6 +1690,8 @@ $('startBtn').addEventListener('click', async () => {
   try {
     if (!window.AudioWorkletNode) throw new Error('This browser has no AudioWorklet — use Chrome.');
     await start();
+    S.tab = 'scratch'; save('tab');                              // straight to scratching; Setup has the full controls
+    document.querySelectorAll('#tab button').forEach(b => b.classList.toggle('on', b.dataset.v === 'scratch')); showTab();
     $('gate-overlay').remove();
   } catch (err) {
     $('startErr').textContent = err.message || String(err);
