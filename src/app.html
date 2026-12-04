@@ -1401,7 +1401,10 @@ async function wowRefresh(msg) {
       ? `<br><span class="calres bad">Other files are still on the WOW, so it plays them instead of the pilot: ${esc(left.slice(0, 4).join(', '))}${left.length > 4 ? '…' : ''}</span> <button id="wowFix">Put them aside now</button>`
       : '<br><span class="calres good">Only the control tone and the pilot are on the WOW.</span>';
     const fix = $('wowFix'); if (fix) fix.onclick = () => applyWow('liveskratch');
-  } catch (e) { $('wowState').textContent = 'Can’t read the WOW: ' + e.message; }
+  } catch (e) {
+    if (deadHandle(e)) { wowDir = null; return wowRefresh(WOW_GONE); }
+    $('wowState').textContent = 'Can’t read the WOW: ' + e.message;
+  }
 }
 async function useWowDir(dir, ask) {
   const perm = { mode: 'readwrite' };
@@ -1506,12 +1509,19 @@ async function toNormal() {
   return 'Normal mode. Restored your settings' + (restored ? ` and ${restored} file${restored === 1 ? '' : 's'}.` : '.') + note;
 }
 // Switch, or re-apply LiveSkratch to put aside files that are still on the WOW.
+const deadHandle = (err) => err && (err.name === 'NotFoundError' || err.name === 'NotReadableError' || err.name === 'InvalidStateError');
+const WOW_GONE = 'Can’t reach the WOW any more (it was unplugged since you chose it). Press Choose the WOW drive, pick it again, then switch.';
 async function applyWow(want) {
-  const mode = await wowMode();
-  if (want === 'normal' && mode === 'normal') return wowRefresh();
+  try {
+    const mode = await wowMode();
+    if (want === 'normal' && mode === 'normal') return wowRefresh();
+  } catch (err) { if (deadHandle(err)) { wowDir = null; return wowRefresh(WOW_GONE); } throw err; }
   $('wowState').textContent = 'Switching… don’t unplug the WOW.';
   try { wowRefresh((want === 'normal' ? await toNormal() : await toLiveSkratch()) + ' Done: eject the WOW and turn it off and on (it only reads its files when it starts).'); }
-  catch (err) { wowRefresh('Switch failed: ' + err.message); }
+  catch (err) {
+    // a dead handle (the WOW was unplugged since it was chosen): forget it so Choose the WOW drive opens the picker
+    if (deadHandle(err)) { wowDir = null; wowRefresh(WOW_GONE); } else wowRefresh('Switch failed: ' + err.message);
+  }
 }
 if (!window.showDirectoryPicker) { $('wowNoFs').hidden = false; $('wowFs').hidden = true; }
 else {
@@ -1519,7 +1529,8 @@ else {
     try {
       let dir = null;
       try { dir = await idb('readonly', st => st.get('wowDir')); } catch (e) {}
-      if (dir && (await dir.requestPermission({ mode: 'readwrite' })) === 'granted' && !wowDir && await findSettings(dir)) { await useWowDir(dir, true); return; }
+      // the last WOW, if it still opens; after it's unplugged the old handle can go dead, so fall through to the picker
+      try { if (dir && !wowDir && (await dir.requestPermission({ mode: 'readwrite' })) === 'granted' && await findSettings(dir)) { await useWowDir(dir, true); return; } } catch (e) {}
       dir = await window.showDirectoryPicker({ id: 'wow', mode: 'readwrite' });
       await useWowDir(dir, true);
     } catch (e) { if (e.name !== 'AbortError') wowRefresh('Couldn’t open that folder: ' + e.message); }

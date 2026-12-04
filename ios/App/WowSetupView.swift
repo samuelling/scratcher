@@ -46,7 +46,7 @@ final class WowSetup: ObservableObject {
                 leftovers = d.mode == .normal ? [] : d.leftovers()
             } else {
                 driveName = url.lastPathComponent; mode = nil; values = [:]; leftovers = []
-                message = "Can't see the WOW right now. Is it plugged in and showing in Files?"; ok = false
+                message = "Can't open the WOW. Plug it in so it shows in Files, then choose it again: after a drive is unplugged, iOS can need you to pick it again."; ok = false
             }
         }
     }
@@ -67,6 +67,8 @@ final class WowSetup: ObservableObject {
                     } else {
                         msg = try d.switchToNormal() + WowSetup.after
                     }
+                } catch WowDrive.WowError.notAWow {
+                    msg = "Can't open the WOW. Choose it again below (after unplugging, iOS can need that), then switch."; good = false
                 } catch { msg = error.localizedDescription; good = false }
             }
             DispatchQueue.main.async {
@@ -123,6 +125,10 @@ struct WowSetupSection: View {
                             Button("Put them aside now") { wow.setLiveSkratch(true) }.disabled(wow.busy)
                         }
                     }
+                } else {
+                    // The saved drive can't be opened (unplugged, or iOS dropped the permission): pick it again here.
+                    Button { picking = true } label: { Label("Choose the WOW drive again…", systemImage: "externaldrive.badge.plus") }
+                        .disabled(wow.busy)
                 }
                 HStack {
                     Button("Check again") { wow.refresh() }.buttonStyle(.borderless)
