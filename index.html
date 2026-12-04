@@ -1965,14 +1965,15 @@ async function wowMode() {
   if (await exists(wowDir, WOW.legacyMarker)) return 'liveskratch-mac';
   return 'normal';
 }
-async function wowRefresh(msg) {
+async function wowRefresh(msg, done) {
   $('wowMode').querySelectorAll('button').forEach(b => { b.disabled = !wowDir; });
   if (!wowDir) { $('wowName').textContent = 'not chosen'; $('wowState').textContent = msg || ''; return; }
   try {
     const mode = await wowMode(), t = await readText(wowDir, wowSettings), m = mode === 'normal' ? 'normal' : 'liveskratch';
     $('wowMode').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === m));
     $('wowName').textContent = wowDir.name; $('wowName').className = 'calres good';
-    $('wowState').innerHTML = (msg ? esc(msg) + '<br>' : '') + `Now: <b>${mode === 'normal' ? 'Normal' : 'LiveSkratch'}</b>` +
+    $('wowState').innerHTML = (done ? '<span class="calres good" style="font-size:15px">✓ Done. Eject the WOW (or just unplug it), then turn it off and on: it only reads its files when it starts.</span><br>' : '') +
+      (msg ? esc(msg) + '<br>' : '') + `Now: <b>${mode === 'normal' ? 'Normal' : 'LiveSkratch'}</b>` +
       (mode === 'liveskratch-mac' ? ' (set by the Mac script)' : '') +
       ` · fader_left = ${esc(getKey(t, 'fader_left'))}, fader_right = ${esc(getKey(t, 'fader_right'))}`;
     const left = mode === 'normal' ? [] : await wowLeftovers();
@@ -2031,21 +2032,31 @@ async function cleanDotFiles() {
   }
 }
 const isOurs = (n) => n === WOW.control || n === WOW.pilot || WOW.legacy.includes(n);
+// Progress while switching: what it's doing now, and a clear "don't unplug yet"
+function wowStep(text) {
+  $('wowState').innerHTML = `<span class="calres bad">⏳ ${esc(text)}</span><br>Don’t unplug the WOW yet.`;
+}
 
 async function toLiveSkratch() {
   const keep = await wowDir.getDirectoryHandle(WOW.keep, { create: true });
   const samples = await wowDir.getDirectoryHandle('samples'), beats = await wowDir.getDirectoryHandle('beats');
+  wowStep('Saving your settings…');
   if ((await wowMode()) === 'normal') await copyFile(wowDir, wowSettings, keep, 'settings-normal.txt');   // never overwrite a Normal backup with LiveSkratch values
   for (const n of WOW.legacy) { await tryRemove(samples, n); await tryRemove(beats, n); }
   // the WOW must hold only the tone and the pilot: put every other file and folder aside
   let parked = 0;
   const pk = await keep.getDirectoryHandle('parked', { create: true });
-  for (const [sub, dir] of [['samples', samples], ['beats', beats]]) {
-    const dst = await pk.getDirectoryHandle(sub, { create: true });
-    for (const [n, k] of await parkable(dir)) { await moveEntry(dir, n, k, dst); parked++; }
+  const toPark = [];
+  for (const [sub, dir] of [['samples', samples], ['beats', beats]]) for (const [n, k] of await parkable(dir)) toPark.push([sub, dir, n, k]);
+  for (const [sub, dir, n, k] of toPark) {
+    wowStep(`Putting your files aside: ${parked + 1} of ${toPark.length} (${sub}/${n})`);
+    await moveEntry(dir, n, k, await pk.getDirectoryHandle(sub, { create: true })); parked++;
   }
+  wowStep('Writing the control tone…');
   await writeFile(samples, WOW.control, wavBytes(44100, 1, 441000, controlSample));
+  wowStep('Writing the pilot…');
   await writeFile(beats, WOW.pilot, wavBytes(44100, 2, 441000, pilotSample));
+  wowStep('Writing the settings…');
   let t = await readText(wowDir, wowSettings);
   for (const [k, v] of WOW.liveValues) t = setKey(t, k, v);
   await writeFile(wowDir, wowSettings, t);
@@ -2053,6 +2064,7 @@ async function toLiveSkratch() {
   await writeFile(wowDir, WOW.marker, new Date().toISOString());
   await cleanDotFiles();
   // read it back, so a half-done switch says so instead of looking fine
+  wowStep('Checking the WOW…');
   const problems = [], left = await wowLeftovers();
   if (left.length) problems.push('still on the WOW: ' + left.slice(0, 6).join(', ') + (left.length > 6 ? '…' : ''));
   if (!(await exists(samples, WOW.control))) problems.push('the control tone is missing');
@@ -2065,6 +2077,7 @@ async function toLiveSkratch() {
 async function toNormal() {
   let note = '';
   const keep = (await exists(wowDir, WOW.keep, 'dir')) ? await wowDir.getDirectoryHandle(WOW.keep) : null;
+  wowStep('Restoring your settings…');
   if (keep && await exists(keep, 'settings-normal.txt')) await copyFile(keep, 'settings-normal.txt', wowDir, wowSettings);
   else note = ' The original settings backup is on the Mac that ran the script, so delay and reverb stay at 0.';
   let t = await readText(wowDir, wowSettings);
@@ -2074,13 +2087,17 @@ async function toNormal() {
   for (const n of [WOW.control, ...WOW.legacy]) await tryRemove(samples, n);
   for (const n of [WOW.pilot, ...WOW.legacy]) await tryRemove(beats, n);
   let restored = 0;
+  const back = [];
   if (keep && await exists(keep, 'parked', 'dir')) {
     const pk = await keep.getDirectoryHandle('parked');
     for (const [sub, dir] of [['samples', samples], ['beats', beats]]) {
       if (!(await exists(pk, sub, 'dir'))) continue;
-      const src = await pk.getDirectoryHandle(sub), names = [];
-      for await (const [name, h] of src.entries()) if (!name.startsWith('.')) names.push([name, h.kind]);
-      for (const [n, k] of names) { await moveEntry(src, n, k, dir); restored++; }
+      const src = await pk.getDirectoryHandle(sub);
+      for await (const [name, h] of src.entries()) if (!name.startsWith('.')) back.push([sub, src, name, h.kind, dir]);
+    }
+    for (const [sub, src, n, k, dir] of back) {
+      wowStep(`Putting your files back: ${restored + 1} of ${back.length} (${sub}/${n})`);
+      await moveEntry(src, n, k, dir); restored++;
     }
   }
   await tryRemove(wowDir, WOW.marker); await tryRemove(wowDir, WOW.legacyMarker);
@@ -2095,8 +2112,9 @@ async function applyWow(want) {
     const mode = await wowMode();
     if (want === 'normal' && mode === 'normal') return wowRefresh();
   } catch (err) { if (deadHandle(err)) { wowDir = null; return wowRefresh(WOW_GONE); } throw err; }
-  $('wowState').textContent = 'Switching… don’t unplug the WOW.';
-  try { wowRefresh((want === 'normal' ? await toNormal() : await toLiveSkratch()) + ' Done: eject the WOW and turn it off and on (it only reads its files when it starts).'); }
+  $('wowMode').querySelectorAll('button').forEach(b => { b.disabled = true; });
+  wowStep('Switching…');
+  try { const said = want === 'normal' ? await toNormal() : await toLiveSkratch(); await wowRefresh(said, true); }
   catch (err) {
     // a dead handle (the WOW was unplugged since it was chosen): forget it so Choose the WOW drive opens the picker
     if (deadHandle(err)) { wowDir = null; wowRefresh(WOW_GONE); } else wowRefresh('Switch failed: ' + err.message);

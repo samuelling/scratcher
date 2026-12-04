@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 /// One-switch WOW setup: pick the WOW's drive once in Files, then flip between Normal and LiveSkratch.
@@ -9,6 +10,8 @@ final class WowSetup: ObservableObject {
     @Published var message: String? = nil
     @Published var ok = true
     @Published var busy = false
+    @Published var step: String? = nil   // what the switch is doing right now
+    @Published var done = false          // the last switch finished: safe to unplug
     /// Files in samples/ or beats/ that aren't LiveSkratch's: in LiveSkratch mode the WOW would play these instead.
     @Published var leftovers: [String] = []
     private var url: URL? = nil
@@ -55,7 +58,8 @@ final class WowSetup: ObservableObject {
         guard let url else { return }
         let control = Bundle.main.url(forResource: "00-liveskratch-control", withExtension: "wav")
         let pilot = Bundle.main.url(forResource: "00-liveskratch-pilot", withExtension: "wav")
-        busy = true
+        busy = true; done = false; step = "Switching…"; message = nil
+        let report: (String) -> Void = { s in DispatchQueue.main.async { self.step = s } }
         DispatchQueue.global(qos: .userInitiated).async {
             var msg = "", good = true
             self.withAccess(url) {
@@ -63,24 +67,25 @@ final class WowSetup: ObservableObject {
                     let d = try WowDrive(root: url)
                     if on {
                         guard let control, let pilot else { throw WowDrive.WowError.missingBundleFile("the tone files") }
-                        msg = try d.switchToLiveSkratch(control: control, pilot: pilot) + WowSetup.after
+                        msg = try d.switchToLiveSkratch(control: control, pilot: pilot, progress: report)
                     } else {
-                        msg = try d.switchToNormal() + WowSetup.after
+                        msg = try d.switchToNormal(progress: report)
                     }
                 } catch WowDrive.WowError.notAWow {
                     msg = "Can't open the WOW. Choose it again below (after unplugging, iOS can need that), then switch."; good = false
                 } catch { msg = error.localizedDescription; good = false }
             }
             DispatchQueue.main.async {
-                self.busy = false; self.message = msg; self.ok = good
+                self.busy = false; self.step = nil; self.message = msg; self.ok = good
                 self.refresh()
                 if good { self.message = msg }
+                self.done = good
+                // a buzz, so you know it's finished without watching the screen
+                UINotificationFeedbackGenerator().notificationOccurred(good ? .success : .error)
             }
         }
     }
 
-    /// The iPhone has no eject button: the switch writes everything out before saying done, so unplugging is safe then.
-    static let after = " Done: unplug the WOW, then turn it off and on (it only reads its files when it starts)."
 
     private func fail(_ m: String) { message = m; ok = false }
 
@@ -136,7 +141,17 @@ struct WowSetupSection: View {
                     Button("Change drive…") { picking = true }.buttonStyle(.borderless)
                 }
             }
-            if wow.busy { ProgressView() }
+            if wow.busy {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) { ProgressView(); Text(wow.step ?? "Switching…").font(.subheadline) }
+                    Text("Don't unplug the WOW yet.").font(.footnote.weight(.semibold)).foregroundStyle(.orange)
+                }
+            }
+            if wow.done && !wow.busy {
+                Label("Done. Unplug the WOW now, then turn it off and on: it only reads its files when it starts.",
+                      systemImage: "checkmark.circle.fill")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(.green)
+            }
             if let m = wow.message {
                 Text(m).font(.footnote).foregroundStyle(wow.ok ? .green : .orange)
             }

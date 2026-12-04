@@ -96,27 +96,33 @@ struct WowDrive {
     /// Normal → LiveSkratch, or re-applying LiveSkratch to tidy a WOW that has other files in it.
     /// Every other file and folder in samples/ and beats/ is put aside: the WOW must have only the tone and the pilot.
     @discardableResult
-    func switchToLiveSkratch(control: URL, pilot: URL) throws -> String {
+    func switchToLiveSkratch(control: URL, pilot: URL, progress: (String) -> Void = { _ in }) throws -> String {
         guard fm.fileExists(atPath: control.path) else { throw WowError.missingBundleFile(WowDrive.controlName) }
         guard fm.fileExists(atPath: pilot.path) else { throw WowError.missingBundleFile(WowDrive.pilotName) }
         try fm.createDirectory(at: keepURL, withIntermediateDirectories: true)
+        progress("Saving your settings…")
         if mode == .normal { try copyReplacing(settingsURL, to: backupURL) }   // never overwrite a Normal backup with LiveSkratch values
         for legacy in WowDrive.legacyNames {   // tone files from the Mac script era
             try? fm.removeItem(at: root.appendingPathComponent("samples").appendingPathComponent(legacy))
             try? fm.removeItem(at: root.appendingPathComponent("beats").appendingPathComponent(legacy))
         }
         var parked = 0
+        var toPark: [(String, URL)] = []
         for sub in ["samples", "beats"] {
-            let dst = keepURL.appendingPathComponent("parked").appendingPathComponent(sub)
-            try fm.createDirectory(at: dst, withIntermediateDirectories: true)
-            for f in parkable(in: root.appendingPathComponent(sub)) {
-                try moveKeepingBoth(f, into: dst); parked += 1
-            }
+            try fm.createDirectory(at: keepURL.appendingPathComponent("parked").appendingPathComponent(sub), withIntermediateDirectories: true)
+            for f in parkable(in: root.appendingPathComponent(sub)) { toPark.append((sub, f)) }
+        }
+        for (sub, f) in toPark {
+            progress("Putting your files aside: \(parked + 1) of \(toPark.count) (\(sub)/\(f.lastPathComponent))")
+            try moveKeepingBoth(f, into: keepURL.appendingPathComponent("parked").appendingPathComponent(sub)); parked += 1
         }
         let ctrlDst = root.appendingPathComponent("samples").appendingPathComponent(WowDrive.controlName)
         let pilotDst = root.appendingPathComponent("beats").appendingPathComponent(WowDrive.pilotName)
+        progress("Writing the control tone…")
         try copyReplacing(control, to: ctrlDst)
+        progress("Writing the pilot…")
         try copyReplacing(pilot, to: pilotDst)
+        progress("Writing the settings…")
         var t = try readSettings()
         for (k, v) in WowDrive.liveSkratchValues { t = WowDrive.setKey(t, k, v) }
         try writeSettings(t)
@@ -124,7 +130,9 @@ struct WowDrive {
         let markerURL = root.appendingPathComponent(WowDrive.marker)
         try Data(ISO8601DateFormatter().string(from: Date()).utf8).write(to: markerURL)
         cleanDotFiles()
+        progress("Writing everything out to the card…")
         flush([ctrlDst, pilotDst, settingsURL, markerURL])
+        progress("Checking the WOW…")
         try verifyLiveSkratch()
         let what = parked > 0 ? " Put \(parked) file\(parked == 1 ? "" : "s") of yours aside in LiveSkratch/parked." : ""
         return "LiveSkratch mode.\(what) Checked: samples has only the control tone, beats only the pilot."
@@ -144,8 +152,9 @@ struct WowDrive {
 
     /// LiveSkratch → Normal. Restores the saved settings and every parked file.
     @discardableResult
-    func switchToNormal() throws -> String {
+    func switchToNormal(progress: (String) -> Void = { _ in }) throws -> String {
         var note = ""
+        progress("Restoring your settings…")
         if fm.fileExists(atPath: backupURL.path) {
             try copyReplacing(backupURL, to: settingsURL)
         } else {
@@ -162,15 +171,21 @@ struct WowDrive {
             try? fm.removeItem(at: root.appendingPathComponent("beats").appendingPathComponent(name))
         }
         var restored = 0
+        var back: [(String, URL)] = []
         for sub in ["samples", "beats"] {
             let src = keepURL.appendingPathComponent("parked").appendingPathComponent(sub)
             for f in (try? fm.contentsOfDirectory(at: src, includingPropertiesForKeys: nil)) ?? [] where !f.lastPathComponent.hasPrefix(".") {
-                try moveKeepingBoth(f, into: root.appendingPathComponent(sub)); restored += 1
+                back.append((sub, f))
             }
+        }
+        for (sub, f) in back {
+            progress("Putting your files back: \(restored + 1) of \(back.count) (\(sub)/\(f.lastPathComponent))")
+            try moveKeepingBoth(f, into: root.appendingPathComponent(sub)); restored += 1
         }
         try? fm.removeItem(at: root.appendingPathComponent(WowDrive.marker))
         try? fm.removeItem(at: root.appendingPathComponent(WowDrive.legacyMarker))
         cleanDotFiles()
+        progress("Writing everything out to the card…")
         flush([settingsURL])
         return "Normal mode. Restored your settings" + (restored > 0 ? " and \(restored) file\(restored == 1 ? "" : "s")." : ".") + note
     }
