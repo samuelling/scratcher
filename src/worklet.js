@@ -10,6 +10,7 @@ class FlutterProcessor extends AudioWorkletProcessor {
     this.pilotR = new PilotReader(sr);
     this.pad = { on: false, open: true };   // tap-pad fader
     this.wowRead = 'level'; // 'level' | 'pilot'
+    this.tcPilot = false;   // the timecode carries a pilot tone its deck's fader cuts (a WOW over USB)
     this.pilotRef = 0.3;
     this.pilotGain = (f) => this.pilot.lnGain(f);
     this.eng = new ScratchEngine(sr, 45);
@@ -55,6 +56,7 @@ class FlutterProcessor extends AudioWorkletProcessor {
         if ('calib' in m) d.calib = m.calib;
         if ('refLevel' in m) this.refLevel = m.refLevel;
         if ('wowRead' in m) this.wowRead = m.wowRead;
+        if ('tcPilot' in m) this.tcPilot = m.tcPilot;
         if ('pilotHz' in m) { this.pilot.setFreq(m.pilotHz); this.pilotR.setFreq(m.pilotHz); }
         if ('pilotRef' in m) this.pilotRef = m.pilotRef;
         if ('outGain' in m) e.outGain = m.outGain;
@@ -109,7 +111,7 @@ class FlutterProcessor extends AudioWorkletProcessor {
     for (let i = 0; i < N; i++) {
       let c = ctrlIn ? ctrlIn[i] : 0;
       let c2 = ctrlInR ? ctrlInR[i] : 0;
-      const usePilot = this.wowRead === 'pilot';
+      const usePilot = stereo ? this.tcPilot : this.wowRead === 'pilot';   // timecode: only when its deck is known to send one
       if (sim.on) {
         const target = sim.hand ? sim.handV : (sim.motor ? 1 : 0);
         sim.v += (target - sim.v) * (sim.hand ? handK : motorK);
@@ -142,7 +144,7 @@ class FlutterProcessor extends AudioWorkletProcessor {
 
       let g = 1;
       const fm = this.faderMode;
-      if ((fm === 'wow' || fm === 'both') && !stereo) {   // timecode decks carry no WOW fader (no pilot): only the on-screen fader cuts
+      if ((fm === 'wow' || fm === 'both') && (!stereo || usePilot)) {   // a plain timecode deck carries no fader: only the on-screen fader cuts
         const lvl = usePilot ? this.pilot.amp / Math.max(1e-4, this.pilotRef) : cEnv / Math.max(1e-4, this.refLevel);
         g = faderCurve(lvl, this.faderLo, this.faderHi);
       }

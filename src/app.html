@@ -404,7 +404,9 @@ const S = {
   liveDev: store.get('liveDev', 'test'), liveCh: store.get('liveCh', 'S'),
   outDev: store.get('outDev', ''), outPair: store.get('outPair', 0),
   smooth: store.get('smooth', 2), mode: store.get('mode', 'snap'), snapDelay: store.get('snapDelay', 180),
-  lock: store.get('lock', true), faderMode: store.get('faderMode2', 'both'), wowRead: store.get('wowRead', 'level'), pilotHz: store.get('pilotHz', 18000), pilotRef: store.get('pilotRef', 0.3), vfCut: store.get('vfCut', 0.05), vfWidth: store.get('vfWidth', 0.02), hamster: store.get('hamster', false), vfX: 0,
+  lock: store.get('lock', true), faderMode: store.get('faderMode2', 'both'), wowRead: store.get('wowRead', 'level'), pilotHz: store.get('pilotHz', 18000), pilotRef: store.get('pilotRef', 0.3),
+  tcPilot: store.get('tcPilot', false), tcPilotHz: store.get('tcPilotHz', 18000), tcPilotRef: store.get('tcPilotRef', 0.25),   // a timecode deck that sends a pilot its fader cuts (a WOW over USB)
+  vfCut: store.get('vfCut', 0.05), vfWidth: store.get('vfWidth', 0.02), hamster: store.get('hamster', false), vfX: 0,
   faderLo: store.get('faderLo', 0.08), faderHi: store.get('faderHi', 0.45), gate: store.get('gate', -56),
   flip: store.get('flip', false), calib: store.get('calib', 1), refLevel: store.get('refLevel', 0.3),
   calInfo: store.get('calInfo', null), outGain: store.get('outGain', 1), loopSec: store.get('loopSec', 4),
@@ -705,12 +707,15 @@ function showLatency() {
 function sendAllParams() {
   node.port.postMessage({
     type: 'params', smoothMs: S.smooth, mode: S.mode, snapDelay: S.snapDelay, lock: S.lock,
-    faderMode: S.faderMode, wowRead: S.wowRead, pilotHz: S.pilotHz, pilotRef: S.pilotRef, vfX: S.vfX, vfCut: S.vfCut, vfWidth: S.vfWidth, hamster: S.hamster, faderLo: S.faderLo, faderHi: S.faderHi, gate: Math.pow(10, S.gate / 20),
+    faderMode: S.faderMode, wowRead: S.wowRead, ...pilotParams(), vfX: S.vfX, vfCut: S.vfCut, vfWidth: S.vfWidth, hamster: S.hamster, faderLo: S.faderLo, faderHi: S.faderHi, gate: Math.pow(10, S.gate / 20),
     flip: S.flip, calib: S.calib, refLevel: S.refLevel, toneRef: S.calInfo ? S.refLevel : 0, outGain: S.outGain, ...tapeParams(),
     control: S.control, carrierHz: S.carrierHz, balance: S.balance, padStyle: S.faderStyle === 'pad', padOpen: padResting(),
   });
 }
 const padResting = () => S.padMode === 'cuts';   // open at rest if touching cuts
+// The pilot tone to listen for: the WOW's (with the WOW tone), or the one a timecode deck sends, each with its own calibration.
+const pilotParams = () => S.control === 'timecode' ? { tcPilot: S.tcPilot, pilotHz: S.tcPilotHz, pilotRef: S.tcPilotRef } : { tcPilot: false, pilotHz: S.pilotHz, pilotRef: S.pilotRef };
+const clearTcPilot = () => { S.tcPilot = false; save('tcPilot'); };   // a different deck or signal: find its pilot again
 const param = (o) => node && node.port.postMessage(Object.assign({ type: 'params' }, o));
 
 // ---------- messages ----------
@@ -742,6 +747,9 @@ function onMsg(m) {
     if (S.control === 'timecode') {
       if (m.speed < 0.3 || m.speed > 4) { fail('That does not look like 1–2 kHz timecode — check both timecode channels and that it is playing.'); return; }
       S.carrierHz *= m.speed; S.balance = Math.min(4, Math.max(0.25, m.balance)); save('carrierHz'); save('balance');
+      // a pilot tone on the timecode means the deck's fader cuts it (a WOW over USB): read the fader from it
+      S.tcPilot = m.pilot.hz > 12000 && m.pilot.hz < 23000 && m.pilot.amp > 0.02 && m.pilot.amp > 0.15 * m.env; save('tcPilot');
+      if (S.tcPilot) { S.tcPilotHz = m.pilot.hz; S.tcPilotRef = m.pilot.amp; save('tcPilotHz'); save('tcPilotRef'); }
     } else S.calib = m.speed;
     S.refLevel = m.env;
     if (S.wowRead === 'pilot' && S.control !== 'timecode') {   // only a WOW carries the pilot
@@ -753,7 +761,7 @@ function onMsg(m) {
     if (m.stat < 0) { S.flip = !S.flip; }
     S.calInfo = { speed: m.speed, level: m.env, when: Date.now() };
     ['calib', 'refLevel', 'flip', 'calInfo'].forEach(save);
-    syncButtons(); sendAllParams(); showCal();
+    syncButtons(); sendAllParams(); showCal(); wowReadNote();
     if (m.env < 0.05) { el.textContent += ` · quiet: turn ${S.control === 'timecode' ? 'the deck' : 'the WOW'} up for steadier tracking`; el.className = 'calres'; }
   }
 }
@@ -769,7 +777,7 @@ function showCal() {
   const el = $('calRes'), c = S.calInfo;
   if (!c) { el.textContent = 'not calibrated — using nominal 1×'; el.className = 'calres'; return; }
   const db = 20 * Math.log10(Math.max(1e-6, c.level));
-  el.textContent = (S.control === 'timecode' ? `timecode carrier ${S.carrierHz.toFixed(1)} Hz` : `1× = ${c.speed.toFixed(4)} of nominal`) + ` · level ${db.toFixed(1)} dBFS${S.flip ? ' · flipped' : ''}${S.wowRead === 'pilot' && S.control !== 'timecode' ? ` · pilot ${(S.pilotHz / 1000).toFixed(2)} kHz` : ''}`;
+  el.textContent = (S.control === 'timecode' ? `timecode carrier ${S.carrierHz.toFixed(1)} Hz` : `1× = ${c.speed.toFixed(4)} of nominal`) + ` · level ${db.toFixed(1)} dBFS${S.flip ? ' · flipped' : ''}${S.control === 'timecode' ? (S.tcPilot ? ` · fader pilot ${(S.tcPilotHz / 1000).toFixed(2)} kHz` : '') : S.wowRead === 'pilot' ? ` · pilot ${(S.pilotHz / 1000).toFixed(2)} kHz` : ''}`;
   el.className = 'calres good';
 }
 
@@ -876,6 +884,16 @@ $('strip').addEventListener('click', () => { S.tapeZoom = S.tapeZoom === 'zoom' 
 // otherwise the unfiltered pilot scrambles the speed reading.
 let pilotSeen = 0;
 function autoPilot() {
+  if (S.control === 'timecode') {   // a steady pilot on a timecode at normal speed: its deck has a fader that cuts it
+    if (S.ctrlDev === 'sim' || S.tcPilot) { pilotSeen = 0; return; }
+    if (st.active && Math.abs(st.rate - 1) < 0.1 && st.pilotAmp > 0.02 && st.pilotAmp > 0.15 * st.env) pilotSeen++; else pilotSeen = 0;
+    if (pilotSeen > 20) {
+      S.tcPilot = true; S.tcPilotRef = st.pilotAmp; save('tcPilot'); save('tcPilotRef'); param(pilotParams()); wowReadNote(); pilotSeen = 0;
+      $('calRes').textContent = 'Pilot tone found on the timecode: the deck’s own fader now cuts the sound too. Calibrate with the fader open to set its level.';
+      $('calRes').className = 'calres';
+    }
+    return;
+  }
   if (S.ctrlDev === 'sim' || S.wowRead === 'pilot') { pilotSeen = 0; return; }
   if (st.active && st.pilotAmp > 0.004 && st.pilotAmp > 0.15 * st.env) pilotSeen++; else pilotSeen = 0;
   if (pilotSeen > 20) {
@@ -955,7 +973,7 @@ function controlUI() {
   chanUI();
 }
 seg('control', 'control', () => {   // a different signal: the old calibration no longer applies
-  S.calInfo = null; S.flip = false; S.calib = 1; S.balance = 1; ['calInfo', 'flip', 'calib', 'balance'].forEach(save);
+  S.calInfo = null; S.flip = false; S.calib = 1; S.balance = 1; ['calInfo', 'flip', 'calib', 'balance'].forEach(save); clearTcPilot();
   controlUI(); syncButtons(); showCal(); wowReadNote(); if (node) { sendAllParams(); applyRouting(); }
 });
 seg('tcType', 'tcType', () => { S.carrierHz = parseFloat(S.tcType); S.calInfo = null; save('carrierHz'); save('calInfo'); showCal(); param({ carrierHz: S.carrierHz }); });
@@ -1012,7 +1030,8 @@ const fmtLoop = (v) => v >= tapeN() - 0.01 ? 'whole tape' : v < 60 ? v.toFixed(1
 seg('tapeSec', 'tapeSec', () => { loopSliderUI(); param(tapeParams()); });
 seg('loopEnds', 'loopEnds', () => param(tapeParams()));
 const wowReadNote = () => { $('wowReadNote').innerHTML = S.control === 'timecode'
-  ? '<b>Timecode mode:</b> a timecode deck has no WOW fader, so only the on-screen fader cuts the sound. These settings apply to the WOW tone.'
+  ? (S.tcPilot ? '<b>Timecode with a pilot tone:</b> this deck’s own fader cuts a pilot on the timecode (a WOW over USB), so it cuts the sound here too. Cut point and Fully open apply; Read it by doesn’t.'
+    : '<b>Timecode mode:</b> a plain timecode deck has no fader LiveSkratch can read, so only the on-screen fader cuts the sound. (A deck that sends a pilot tone its fader cuts, like a WOW over USB, is picked up automatically.) These settings apply to the WOW tone.')
   : S.wowRead === 'pilot'
   ? 'WOW <code>wow_settings.txt</code>: <b>fader_left = beat</b>, <b>fader_right = beat</b>. Pilot WAV in the <b>beats</b> folder, control tone in <b>samples</b>, mix knob centered. The platter stays tracked through every cut.'
   : 'Fader cuts the control tone itself. Simple, but LiveSkratch can’t see the platter while the fader is closed.'; };
@@ -1051,7 +1070,7 @@ slider('gate', 'gate', v => v + ' dB', v => param({ gate: Math.pow(10, v / 20) }
 slider('outGain', 'outGain', v => Math.round(v * 100) + '%', v => param({ outGain: v }));
 slider('loopSec', 'loopSec', v => fmtLoop(v), () => param(tapeParams()));
 loopSliderUI();
-$('ctrlDev').addEventListener('change', (e) => { S.ctrlDev = e.target.value; save('ctrlDev'); applyRouting(); });
+$('ctrlDev').addEventListener('change', (e) => { S.ctrlDev = e.target.value; save('ctrlDev'); clearTcPilot(); param(pilotParams()); wowReadNote(); applyRouting(); });
 $('liveDev').addEventListener('change', (e) => { S.liveDev = e.target.value; save('liveDev'); applyRouting(); });
 $('outDev').addEventListener('change', (e) => { S.outDev = e.target.value; save('outDev'); setOutput(S.outDev); });
 $('outCh').addEventListener('change', (e) => { S.outPair = parseInt(e.target.value, 10); save('outPair'); rebuildOut(); });
@@ -1265,7 +1284,7 @@ const HELP = {
       ['═', 'Slider: Cut-in, Curve, Hamster', 'Cut-in is how far you move before sound starts; Curve is how quickly it reaches full volume; Hamster flips the direction.'],
     ]],
     ['WOW fader', [
-      ['◐', 'Fader', 'Which faders control the sound: the WOW’s own, the on-screen one, both, or neither. With timecode there is no WOW fader, so only the on-screen one cuts.'],
+      ['◐', 'Fader', 'Which faders control the sound: the WOW’s own, the on-screen one, both, or neither. With plain timecode there is no deck fader to read, so only the on-screen one cuts; a deck that sends a pilot tone its fader cuts (a WOW over USB) is picked up automatically.'],
       ['≈', 'Read it by', 'Pilot tone (recommended): the WOW’s fader cuts a high pilot beat, so the platter keeps being tracked through every cut. Tone level is for a WOW set up without the pilot.'],
       ['╱', 'Cut point, Fully open', 'Where along the WOW fader’s travel the sound starts and reaches full volume.'],
       ['▁', 'Tone gate', 'Below this level the platter counts as stopped. Raise it if a stopped record slowly drifts.'],
