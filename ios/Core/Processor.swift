@@ -16,6 +16,8 @@ public struct ProcessorState {
     public var env = 0.0, dir = 1, stat = 0.0, pos = 0.0, gain = 0.0
     public var ctrlPk = 0.0, livePk = 0.0, outPk = 0.0
     public var simV = 0.0, loopLen = 0, pilotAmp = 0.0
+    /// Where in the loop source the needle is, in frames (-1: not scratching the loop). A video shows this moment's picture.
+    public var srcPos = -1.0
 }
 
 public struct CalibrationResult {
@@ -59,6 +61,7 @@ public final class Processor {
     public var testLoopFrames = 0
     public var useTestLoop = false
     var testPos = 0
+    var loopAtW = 0    // the loop frame that went on the tape last (it doesn't move while the tape is frozen)
 
     // ---- requests (UI increments, audio thread handles) ----
     public var jumpRequests = 0; var jumpHandled = 0
@@ -197,7 +200,7 @@ public final class Processor {
             let r: Double
             if stereo {
                 let pc2 = pilotR.process(c2)
-                r = quad.process(usePilot ? pc : c, usePilot ? pc2 : c2)
+                r = quad.process(pc, pc2)   // always without the pilot's frequency, so a pilot not yet recognised can't pass for movement on a stopped record
             } else {
                 r = dec.process(usePilot ? pc : c)
             }
@@ -221,6 +224,7 @@ public final class Processor {
                 if testPos >= testLoopFrames { testPos = 0 }   // the loop may have been swapped for a shorter one
                 lL = t[2 * testPos]; lR = t[2 * testPos + 1]
                 testPos += 1; if testPos >= testLoopFrames { testPos = 0 }
+                if !eng.frozen { loopAtW = testPos }
             } else {
                 lL = liveL?[i] ?? 0; lR = liveR?[i] ?? lL
             }
@@ -261,6 +265,10 @@ public final class Processor {
                                pos: stereo ? quad.posInt : dec.posInt,
                                gain: eng.gain, ctrlPk: ctrlPk, livePk: livePk, outPk: outPk,
                                simV: simV, loopLen: eng.loopUsed, pilotAmp: pilot.amp)
+        if useTestLoop && testLoopFrames > 0 {
+            let n = Double(testLoopFrames), p = (Double(loopAtW) - eng.lag).truncatingRemainder(dividingBy: n)
+            state.srcPos = p < 0 ? p + n : p
+        }
     }
 
     /// The UI calls this after reading `state` to reset the peak meters.

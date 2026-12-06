@@ -893,7 +893,7 @@ class FlutterProcessor extends AudioWorkletProcessor {
       d.gainLn = usePilot ? this.pilotGain : null;
       const pc = this.pilot.process(c);           // always runs: measures the pilot even in tone-level mode
       let r;
-      if (stereo) { const pc2 = this.pilotR.process(c2); r = q.process(usePilot ? pc : c, usePilot ? pc2 : c2); }
+      if (stereo) { const pc2 = this.pilotR.process(c2); r = q.process(pc, pc2); }   // timecode: always without the pilot's frequency, so a pilot not yet recognised can't pass for movement on a stopped record
       else r = d.process(usePilot ? pc : c);
       const cActive = stereo ? q.active : d.active, cEnv = stereo ? q.env : d.env;
 
@@ -1218,7 +1218,7 @@ function chanUI() {
   const few = (n) => n <= 2 ? ' If your interface has more inputs, this browser may only be passing the first two: use Chrome or Firefox, send the sources to inputs 1–2, or use the iPhone app.' : '';
   $('ctrlNote').textContent = sim ? 'Drag the platter on the Scratch tab. No deck needed.'
     : `${chans.ctrl} channel${chans.ctrl > 1 ? 's' : ''} from this device.` + (tc ? ' Pick the timecode deck’s left and right.' : ' The WOW is mono: pick the one input it’s on.') + few(chans.ctrl);
-  $('liveNote').textContent = fileish ? (S.liveDev === 'test' ? 'A built-in loop of three things to scratch, each on its own: a vocoded “ahhh”, a “fresh”, then a kick, a snare and a hi-hat. Practise without other gear.' : 'Any audio file, played on a loop.')
+  $('liveNote').textContent = fileish ? (S.liveDev === 'test' ? 'A built-in loop of three things to scratch, each on its own: a vocoded “ahhh”, a “fresh”, then a kick, a snare and a hi-hat back to back, for scratch drumming. Practise without other gear.' : 'Any audio file, played on a loop.')
     : `${chans.live} channel${chans.live > 1 ? 's' : ''} from this device. For a mono source, pick the same input for L and R.` + few(chans.live);
 }
 for (const [id, key] of [['ctrlA', 'ctrlA'], ['ctrlB', 'ctrlB'], ['liveL', 'liveL'], ['liveR', 'liveR']]) {
@@ -1752,17 +1752,17 @@ async function renderTestLoop(sr) {
   const noise = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 2147483648 - 1; };
   const add = (i, l, r) => { if (i >= 0 && i < frames) { L[i] += l; R[i] += r; } };
   // Three things to scratch, each on its own with nothing under it: 1 "ahhh" (bar 1), 2 "fresh" (bar 2),
-  // 3 drums (bars 3 and 4): a kick, a snare and a hi-hat a second apart, then the three as a quick run.
+  // 3 drums (bars 3 and 4): kick, snare, hi-hat back to back, a quarter of a second each, four times over: a small move of
+  // the hand goes from one drum to the next, for scratch drumming.
   const kick = (s0) => { let ph = 0;
-    for (let k = 0; k < Math.floor(0.45 * sr); k++) { const t = k / sr; ph += 2 * Math.PI * (46 + 120 * Math.exp(-t * 28)) / sr;
-      const v = 0.85 * Math.sin(ph) * Math.exp(-t * 6.5); add(s0 + k, v, v); } };
+    for (let k = 0; k < Math.floor(0.3 * sr); k++) { const t = k / sr; ph += 2 * Math.PI * (46 + 120 * Math.exp(-t * 28)) / sr;
+      const v = 0.85 * Math.sin(ph) * Math.exp(-t * 10); add(s0 + k, v, v); } };
   const snare = (s0) => { for (let k = 0; k < Math.floor(0.3 * sr); k++) { const t = k / sr;
       const v = (0.5 * noise() + 0.32 * Math.sin(2 * Math.PI * 185 * t) * Math.exp(-t * 12)) * Math.exp(-t * 15); add(s0 + k, v, v); } };
   const hat = (s0) => { let prev = 0;                                             // bright noise (white noise, differenced), ringing a little like an open hat
     for (let k = 0; k < Math.floor(0.28 * sr); k++) { const t = k / sr, n = noise();
       const v = 0.45 * (n - prev) * Math.exp(-t * 22); prev = n; add(s0 + k, v, v); } };
-  kick(Math.floor(8 * beat)); snare(Math.floor(10 * beat)); hat(Math.floor(12 * beat));
-  kick(Math.floor(14 * beat)); snare(Math.floor(14.5 * beat)); hat(Math.floor(15 * beat));
+  for (let b = 8; b < 16; b += 2) { kick(Math.floor(b * beat)); snare(Math.floor((b + 0.5) * beat)); hat(Math.floor((b + 1) * beat)); }
   // vocoded "ahhh" and "fresh" (tools/voice/make_stabs.py): an original voice take on a low sawtooth carrier
   const pcm = new Int16Array(Uint8Array.from(atob(STABS.data), c => c.charCodeAt(0)).buffer), step = STABS.sr / sr;
   const stab = (s0, [o, n], gain) => {
@@ -1812,7 +1812,7 @@ const HELP = {
     ['Signals', [
       ['◉', 'Control signal', 'WOW tone: the LiveSkratch tone played by a WOW (its output is mono, so pick the one input it’s on). Stereo timecode: Serato or Traktor control vinyl or CDs, or the LiveSkratch timecode file played by an SC-1000 / SC-500. Timecode needs two inputs and tracks even more tightly.'],
       ['🔊', 'WOW volume up', 'Turn the WOW’s own volume most of the way up, then set the mixer channel’s gain so the WOW in meter reads strongly (about halfway or more) without clipping. Too quiet, and LiveSkratch hears hiss and bleed from your other sources over the tone: playback wobbles, scratches spin out, and calibration says Speed unsteady.'],
-      ['♫', 'What you scratch', 'The built-in loop (an “ahhh”, a “fresh”, then a kick, a snare and a hi-hat, each on its own) or any audio file, so you can practise without other gear, or a live input from your interface: pick its left and right inputs (the same input twice for a mono source).'],
+      ['♫', 'What you scratch', 'The built-in loop (an “ahhh”, a “fresh”, then a kick, a snare and a hi-hat back to back for scratch drumming) or any audio file, so you can practise without other gear, or a live input from your interface: pick its left and right inputs (the same input twice for a mono source).'],
       ['🥁', 'Beat to scratch over', 'A beat or track that plays straight through at its own level, never on the tape and never through the fader. From another tab: a beat site or player in Chrome or Edge (on Windows, share the whole screen with its sound to bring in any app); that tab goes quiet and plays through here. From a file: played round and round. From spare interface inputs: a drum machine, phone or beat app plugged in. Out: with LiveSkratch, or its own output pair (say, to its own mixer channel). On a Mac, other apps’ sound already plays: set them to the same output device.'],
       ['◎', 'Virtual platter', 'Choose it as the control to scratch by dragging the on-screen platter. No deck needed.'],
       ['▸', 'Output', 'Pick an output your interface doesn’t mix with its own direct monitoring, or turn direct monitoring off, so you hear only the scratch and not the raw tone.'],

@@ -274,5 +274,52 @@ do {
     check(abs(slow - 0.01) < 0.002, "a 0.01x scratch still tracks")
 }
 
+print("== a stopped timecode record whose pilot isn't recognised yet (switched on while stopped) stays stopped")
+do {
+    let p = Processor(sr: SR)
+    p.control = .timecode; p.simOn = false; p.quad.carrierHz = 1000; p.faderMode = .both; p.setPilotFreq(18000)
+    let blk = 128
+    let cL = UnsafeMutablePointer<Float>.allocate(capacity: blk), cR = UnsafeMutablePointer<Float>.allocate(capacity: blk)
+    let outL = UnsafeMutablePointer<Float>.allocate(capacity: blk), outR = UnsafeMutablePointer<Float>.allocate(capacity: blk)
+    var n = 0, moved = 0.0, active = 0, blocks = 0
+    for _ in 0..<Int(4 * SR / Double(blk)) {
+        for k in 0..<blk {   // the record sits at one angle: steady levels, with the 18 kHz pilot on top
+            let pil = 0.25 * sin(2 * Double.pi * 18000 * Double(n) / SR)
+            cL[k] = Float(0.488 * sin(0.7) + pil); cR[k] = Float(0.488 * cos(0.7) + pil); n += 1
+        }
+        p.render(frames: blk, ctrl: UnsafePointer(cL), ctrlR: UnsafePointer(cR), liveL: nil, liveR: nil, outL: outL, outR: outR)
+        if n > Int(0.5 * SR) { moved = max(moved, abs(p.state.v)); if p.state.active { active += 1 }; blocks += 1 }
+    }
+    print(String(format: "  |v| at most %.4f, decoder active in %d of %d blocks", moved, active, blocks))
+    check(moved < 0.001 && active == 0, "a stopped record with an unrecognised pilot reads as stopped")
+}
+
+print("== loop position at the needle (what a video loop's picture follows)")
+do {
+    let p = Processor(sr: SR)
+    p.simOn = true; p.simMotor = true; p.useTestLoop = true; p.faderMode = .virtual
+    let N = Int(3 * SR), loop = UnsafeMutablePointer<Float>.allocate(capacity: N * 2)
+    for i in 0..<N { let v = Float(i) / Float(N); loop[2 * i] = v; loop[2 * i + 1] = v }   // each frame holds its own place in the loop
+    p.testLoop = loop; p.testLoopFrames = N
+    let blk = 128
+    let outL = UnsafeMutablePointer<Float>.allocate(capacity: blk), outR = UnsafeMutablePointer<Float>.allocate(capacity: blk)
+    var worst = 0.0, checked = 0
+    func run(_ seconds: Double, hand: Double?, measure: Bool) {
+        p.simHand = hand != nil; p.simHandV = hand ?? 0
+        for _ in 0..<Int(seconds * SR / Double(blk)) {
+            p.render(frames: blk, ctrl: nil, liveL: nil, liveR: nil, outL: outL, outR: outR)
+            let st = p.state, place = st.srcPos / Double(N)
+            guard measure, place > 0.05, place < 0.95 else { continue }   // away from the loop's seam
+            let heard = Double(p.eng.Lb[Int(p.eng.play) % p.eng.len]) / 32767     // the tape under the needle (the output itself has no DC)
+            worst = max(worst, abs(heard - place)); checked += 1
+        }
+    }
+    run(5, hand: nil, measure: false)
+    run(0.2, hand: -1, measure: false); run(1.2, hand: -1, measure: true)      // pulled back
+    run(0.2, hand: 0.5, measure: false); run(1.0, hand: 0.5, measure: true)   // pushed forward at half speed
+    print(String(format: "  tape under the needle vs. place reported: off by at most %.4f of the loop, over %d blocks", worst, checked))
+    check(checked > 300 && worst < 0.004, "the reported loop position is the sound under the needle")
+}
+
 print(failures == 0 ? "\nALL PASS" : "\n\(failures) FAILURE(S)")
 exit(failures == 0 ? 0 : 1)

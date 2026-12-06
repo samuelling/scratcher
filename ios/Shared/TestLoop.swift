@@ -3,7 +3,7 @@ import Foundation
 /// The default live source when nothing is plugged in: a stereo loop played round and round.
 /// Either the user's own file (see LoopLoader) or an 8 s loop (4 bars at 120 bpm) synthesised at launch: a vocoded
 /// "ahhh", a "fresh" (an original voice take on a sawtooth carrier, VoiceStabs.swift), then a kick, a snare and a
-/// hi-hat, each on its own with nothing under it. Same as the web app's renderTestLoop, sample for sample.
+/// hi-hat back to back, with nothing under them. Same as the web app's renderTestLoop, sample for sample.
 final class TestLoop {
     let frames: Int
     let data: UnsafeMutablePointer<Float>   // interleaved L/R
@@ -19,12 +19,13 @@ final class TestLoop {
         func noise() -> Double { seed = seed &* 1664525 &+ 1013904223; return Double(seed) / 2147483648 - 1 }
         func add(_ i: Int, _ l: Double, _ r: Double) { if i >= 0 && i < frames { data[2 * i] += Float(l); data[2 * i + 1] += Float(r) } }
         // Three things to scratch, each on its own with nothing under it: 1 "ahhh" (bar 1), 2 "fresh" (bar 2),
-        // 3 drums (bars 3 and 4): a kick, a snare and a hi-hat a second apart, then the three as a quick run.
+        // 3 drums (bars 3 and 4): kick, snare, hi-hat back to back, a quarter of a second each, four times over: a small move of
+        // the hand goes from one drum to the next, for scratch drumming.
         func kick(_ s0: Int) {
             var ph = 0.0
-            for k in 0..<Int(0.45 * sr) { let t = Double(k) / sr
+            for k in 0..<Int(0.3 * sr) { let t = Double(k) / sr
                 ph += 2 * .pi * (46 + 120 * exp(-t * 28)) / sr
-                let v = 0.85 * sin(ph) * exp(-t * 6.5); add(s0 + k, v, v) }
+                let v = 0.85 * sin(ph) * exp(-t * 10); add(s0 + k, v, v) }
         }
         func snare(_ s0: Int) {
             for k in 0..<Int(0.3 * sr) { let t = Double(k) / sr
@@ -35,8 +36,7 @@ final class TestLoop {
             for k in 0..<Int(0.28 * sr) { let t = Double(k) / sr, n = noise()
                 let v = 0.45 * (n - prev) * exp(-t * 22); prev = n; add(s0 + k, v, v) }
         }
-        kick(Int(8 * beat)); snare(Int(10 * beat)); hat(Int(12 * beat))
-        kick(Int(14 * beat)); snare(Int(14.5 * beat)); hat(Int(15 * beat))
+        for b in stride(from: 8.0, to: 16.0, by: 2.0) { kick(Int(b * beat)); snare(Int((b + 0.5) * beat)); hat(Int((b + 1) * beat)) }
         // vocoded "ahhh" and "fresh" (tools/voice/make_stabs.py): an original voice take on a low sawtooth carrier
         let pcm = VoiceStabs.samples, step = VoiceStabs.sampleRate / sr
         func stab(_ s0: Int, _ part: (Int, Int), _ gain: Double) {

@@ -138,7 +138,7 @@ class FlutterProcessor extends AudioWorkletProcessor {
       d.gainLn = usePilot ? this.pilotGain : null;
       const pc = this.pilot.process(c);           // always runs: measures the pilot even in tone-level mode
       let r;
-      if (stereo) { const pc2 = this.pilotR.process(c2); r = q.process(usePilot ? pc : c, usePilot ? pc2 : c2); }
+      if (stereo) { const pc2 = this.pilotR.process(c2); r = q.process(pc, pc2); }   // timecode: always without the pilot's frequency, so a pilot not yet recognised can't pass for movement on a stopped record
       else r = d.process(usePilot ? pc : c);
       const cActive = stereo ? q.active : d.active, cEnv = stereo ? q.env : d.env;
 
