@@ -1,8 +1,9 @@
 import Foundation
 
 /// The default live source when nothing is plugged in: a stereo loop played round and round.
-/// Either the user's own file (see LoopLoader) or an 8 s, 120 bpm loop synthesised at launch: kick / snare / hats,
-/// a bass line, and vocoded "ahhh" and "fresh" stabs (an original voice take on a sawtooth carrier, VoiceStabs.swift).
+/// Either the user's own file (see LoopLoader) or an 8 s loop (4 bars at 120 bpm) synthesised at launch: a vocoded
+/// "ahhh", a "fresh" (an original voice take on a sawtooth carrier, VoiceStabs.swift), then a kick, a snare and a
+/// hi-hat, each on its own with nothing under it. Same as the web app's renderTestLoop, sample for sample.
 final class TestLoop {
     let frames: Int
     let data: UnsafeMutablePointer<Float>   // interleaved L/R
@@ -17,29 +18,25 @@ final class TestLoop {
         var seed: UInt32 = 99
         func noise() -> Double { seed = seed &* 1664525 &+ 1013904223; return Double(seed) / 2147483648 - 1 }
         func add(_ i: Int, _ l: Double, _ r: Double) { if i >= 0 && i < frames { data[2 * i] += Float(l); data[2 * i + 1] += Float(r) } }
-        for b in 0..<16 {
-            let s0 = Int(Double(b) * beat)
-            if b % 2 == 0 || b % 8 == 7 {   // kick
-                var ph = 0.0
-                for k in 0..<Int(0.35 * sr) { let t = Double(k) / sr
-                    ph += 2 * .pi * (48 + 110 * exp(-t * 30)) / sr
-                    let v = 0.6 * sin(ph) * exp(-t * 7); add(s0 + k, v, v) }
-            }
-            if b % 2 == 1 {             // snare
-                for k in 0..<Int(0.25 * sr) { let t = Double(k) / sr
-                    let v = (0.35 * noise() + 0.25 * sin(2 * .pi * 190 * t)) * exp(-t * 18); add(s0 + k, v * 0.9, v) }
-            }
-            for h in 0..<2 {            // hats
-                let hs = s0 + Int(Double(h) * beat / 2)
-                for k in 0..<Int(0.05 * sr) { let t = Double(k) / sr
-                    let v = 0.12 * noise() * exp(-t * 90); add(hs + k, v * (h == 0 ? 1 : 0.6), v * (h == 0 ? 0.6 : 1)) }
-            }
-            let notes = [55.0, 55, 65.4, 49, 55, 55, 73.4, 65.4]   // bass
+        // Three things to scratch, each on its own with nothing under it: 1 "ahhh" (bar 1), 2 "fresh" (bar 2),
+        // 3 drums (bars 3 and 4): a kick, a snare and a hi-hat a second apart, then the three as a quick run.
+        func kick(_ s0: Int) {
             var ph = 0.0
-            for k in 0..<Int(beat * 0.9) { let t = Double(k) / sr
-                ph += 2 * .pi * notes[b % 8] / sr
-                let v = 0.22 * tanh(2.5 * sin(ph)) * exp(-t * 2.5); add(s0 + k, v, v) }
+            for k in 0..<Int(0.45 * sr) { let t = Double(k) / sr
+                ph += 2 * .pi * (46 + 120 * exp(-t * 28)) / sr
+                let v = 0.85 * sin(ph) * exp(-t * 6.5); add(s0 + k, v, v) }
         }
+        func snare(_ s0: Int) {
+            for k in 0..<Int(0.3 * sr) { let t = Double(k) / sr
+                let v = (0.5 * noise() + 0.32 * sin(2 * .pi * 185 * t) * exp(-t * 12)) * exp(-t * 15); add(s0 + k, v, v) }
+        }
+        func hat(_ s0: Int) {   // bright noise (white noise, differenced), ringing a little like an open hat
+            var prev = 0.0
+            for k in 0..<Int(0.28 * sr) { let t = Double(k) / sr, n = noise()
+                let v = 0.45 * (n - prev) * exp(-t * 22); prev = n; add(s0 + k, v, v) }
+        }
+        kick(Int(8 * beat)); snare(Int(10 * beat)); hat(Int(12 * beat))
+        kick(Int(14 * beat)); snare(Int(14.5 * beat)); hat(Int(15 * beat))
         // vocoded "ahhh" and "fresh" (tools/voice/make_stabs.py): an original voice take on a low sawtooth carrier
         let pcm = VoiceStabs.samples, step = VoiceStabs.sampleRate / sr
         func stab(_ s0: Int, _ part: (Int, Int), _ gain: Double) {
@@ -52,13 +49,12 @@ final class TestLoop {
             }
         }
         let pickup = Int(0.06 * sr)   // "fresh" starts just before the beat so its vowel lands on it
-        // one stab per bar, so the long tails ring out: KAAAHHH · FRESHHH · KAAAHHH · FRESHHH
-        stab(0, VoiceStabs.ahhh, 0.6); stab(Int(8 * beat), VoiceStabs.ahhh, 0.6)
-        stab(Int(4 * beat) - pickup, VoiceStabs.fresh1, 0.55); stab(Int(12 * beat) - pickup, VoiceStabs.fresh2, 0.55)
+        stab(0, VoiceStabs.ahhh, 0.6)
+        stab(Int(4 * beat) - pickup, VoiceStabs.fresh1, 0.55)
         var pk: Float = 0
         for i in 0..<(frames * 2) { pk = max(pk, abs(data[i])) }
         if pk > 0.9 { let g = 0.9 / pk; for i in 0..<(frames * 2) { data[i] *= g } }
-        return TestLoop(frames: frames, data: data, name: "Built-in “ahhh / fresh” loop")
+        return TestLoop(frames: frames, data: data, name: "Built-in “ahhh / fresh / drums” loop")
     }
     deinit { data.deallocate() }
 

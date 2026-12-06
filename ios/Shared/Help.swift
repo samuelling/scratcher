@@ -122,7 +122,7 @@ enum HelpText {
                 HelpItem(icon: "dot.radiowaves.left.and.right", title: "Control signal",
                          text: "WOW tone: the LiveSkratch tone played by a WOW (it has a mono output). Stereo timecode: Serato or Traktor control vinyl or CDs, or the LiveSkratch timecode file played by an SC-1000 / SC-500. Stereo timecode needs two inputs and tracks even more tightly."),
                 HelpItem(icon: "repeat", title: "What you scratch",
-                         text: "Loop plays a built-in “ahhh / fresh” loop, or any audio file you load, so you can practise without other gear. Live input scratches whatever comes in from your interface."),
+                         text: "Loop plays the built-in loop (an “ahhh”, a “fresh”, then a kick, a snare and a hi-hat, each on its own), or any audio file you load, so you can practise without other gear. Live input scratches whatever comes in from your interface."),
                 HelpItem(icon: "hand.draw", title: "Virtual platter",
                          text: "Scratch by dragging the on-screen platter. No WOW needed."),
                 HelpItem(icon: "scope", title: "Calibrate",

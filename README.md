@@ -125,7 +125,7 @@ The on-screen fader is a tap pad by default, like a PT01's cut switch (touch cut
 
 Open `ios/LiveSkratch.xcodeproj` in Xcode 16+, pick your iPad, and press Run. Two targets:
 
-- **LiveSkratch**, the app. Pick the WOW's input channel, the live audio channel(s) and the output pair under *Audio routing*. With nothing plugged in it scratches a built-in loop (vocoded "ahhh" and "fresh" stabs over a beat); *Load loop…* swaps in any audio file and keeps it as the default.
+- **LiveSkratch**, the app. Pick the WOW's input channel, the live audio channel(s) and the output pair under *Audio routing*. With nothing plugged in it scratches a built-in loop (a vocoded "ahhh", a "fresh", then a kick, a snare and a hi-hat, each on its own with nothing under it); *Load loop…* swaps in any audio file and keeps it as the default.
 - **LiveSkratchAU**, an AUv3 effect ("Sam Ling: LiveSkratch"). In AUM, make a stereo channel from two interface inputs, the WOW on the left and the live audio on the right, and insert LiveSkratch. Crossfader, cut, freeze, jump-to-live, gain and source are host parameters you can map to MIDI.
 
 **WOW setup without Terminal.** Plug the WOW into the iPad, open *WOW setup*, choose the WOW's drive in Files once, then flip *Normal / LiveSkratch*. The switch edits `wow_settings.txt` (keeping its alignment and line endings), swaps the tone files in, and parks all your own beats and samples (any file type, and subfolders) in a `LiveSkratch/` folder on the WOW, then reads the WOW back to check only the tone and pilot are left, with a backup of your settings, so switching back works from any device. It also recognises a WOW switched by `wow/scratcher-mode.command`.
