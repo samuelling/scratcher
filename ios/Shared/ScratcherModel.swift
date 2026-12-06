@@ -140,7 +140,7 @@ final class ScratcherModel: ObservableObject {
 
     /// The WOW is in pilot mode if an 18 kHz pilot is present: an unfiltered pilot scrambles the speed reading.
     private func autoPilot() {
-        guard settings.wowRead == .level, !settings.virtualPlatter else { pilotSeen = 0; return }
+        guard settings.wowRead == .level, !settings.virtualPlatter, settings.controlSignal != .timecode else { pilotSeen = 0; return }   // timecode: the processor finds a pilot itself
         if state.active && state.pilotAmp > 0.004 && state.pilotAmp > 0.15 * state.env { pilotSeen += 1 } else { pilotSeen = 0 }
         if pilotSeen > 20 {
             settings.wowRead = .pilot; pilotSeen = 0

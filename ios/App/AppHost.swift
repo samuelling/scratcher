@@ -156,7 +156,7 @@ final class AppHost: ObservableObject, ScratcherHost {
     func restart() {
         guard foreground else { return }
         let micOK = AVAudioApplication.shared.recordPermission == .granted
-        audioQueue.async { [weak self] in self?.stopOnQueue(); self?.startOnQueue(micOK: micOK) }
+        audioQueue.async { [weak self] in self?.stopOnQueue(); self?.processor.resetPilotDetect(); self?.startOnQueue(micOK: micOK) }   // a different deck may be plugged in: find its pilot again
     }
     private func onMain(_ f: @escaping () -> Void) { DispatchQueue.main.async(execute: f) }
 

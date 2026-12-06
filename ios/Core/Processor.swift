@@ -31,7 +31,12 @@ public final class Processor {
     public let pilot: PilotReader
     public let pilotR: PilotReader       // notches the pilot out of the right channel of stereo timecode
     public let eng: ScratchEngine
-    public var control: ControlSignal = .wowTone
+    public var control: ControlSignal = .wowTone { didSet { if control != oldValue { resetPilotDetect() } } }
+    /// Stereo timecode whose deck sends a pilot tone its fader cuts (a WOW over USB): found by itself in process(),
+    /// forgotten when the control signal changes or the audio restarts (a different deck may be plugged in).
+    public private(set) var tcPilot = false
+    var tcPilotRef = 0.25, tcPilotRun = 0
+    public func resetPilotDetect() { tcPilot = false; tcPilotRun = 0 }
 
     // ---- parameters (written by the UI thread) ----
     public var wowRead: WowRead = .pilot
@@ -158,10 +163,10 @@ public final class Processor {
         let handK = 1 - exp(-1 / (0.002 * sr)), motorK = 1 - exp(-1 / (0.09 * sr))
         let vx = vfHamster ? 1 - vfX : vfX
         let vfGain = padStyle ? (padOpen ? 1.0 : 0.0) : 1 - faderCurve(vx, vfCut, vfCut + max(0.005, vfWidth))
-        let usePilot = wowRead == .pilot
+        let stereo = control == .timecode
+        let usePilot = stereo ? tcPilot : wowRead == .pilot   // timecode: only when its deck is known to send one
         dec.gainFilter = usePilot ? pilot : nil
         let span = 2 * Double.pi * Tone.amCycles
-        let stereo = control == .timecode
 
         eng.held = simOn && simHand                   // a hand on the virtual platter: Live doesn't snap back under it
         for i in 0..<frames {
@@ -199,9 +204,13 @@ public final class Processor {
             let cActive = stereo ? quad.active : dec.active
             let cEnv = stereo ? quad.env : dec.env
 
+            if stereo && !tcPilot && !simOn {   // a steady pilot on a timecode at normal speed for a third of a second: its deck has a fader that cuts it
+                if cActive && abs(eng.rate - 1) < 0.1 && pilot.amp > 0.02 && pilot.amp > 0.15 * cEnv { tcPilotRun += 1 } else { tcPilotRun = 0 }
+                if Double(tcPilotRun) > 0.35 * sr { tcPilot = true; tcPilotRef = pilot.amp; tcPilotRun = 0 }
+            }
             var g = 1.0
-            if (faderMode == .wow || faderMode == .both) && !stereo {   // timecode decks carry no WOW fader (no pilot): only the on-screen fader cuts
-                let lvl = usePilot ? pilot.amp / max(1e-4, pilotRef) : cEnv / max(1e-4, refLevel)
+            if (faderMode == .wow || faderMode == .both) && (!stereo || usePilot) {   // a plain timecode deck carries no fader: only the on-screen fader cuts
+                let lvl = usePilot ? pilot.amp / max(1e-4, stereo ? tcPilotRef : pilotRef) : cEnv / max(1e-4, refLevel)
                 g = faderCurve(lvl, faderLo, faderHi)
             }
             if faderMode == .virtual || faderMode == .both { g *= vfGain }

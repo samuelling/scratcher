@@ -85,7 +85,8 @@ struct ScratcherSettings: Codable, Equatable {
         p.quad.carrierHz = carrierHz
         p.quad.balance = balance
         p.refLevel = refLevel
-        if abs(p.pilot.freq - pilotHz) > 0.5 { p.setPilotFreq(pilotHz) }
+        let hz = controlSignal == .timecode ? 18000.0 : pilotHz   // a timecode deck's pilot (a WOW over USB) is exactly 18 kHz; the WOW tone's is calibrated
+        if abs(p.pilot.freq - hz) > 0.5 { p.setPilotFreq(hz) }
         p.pilotRef = pilotRef
         p.simOn = virtualPlatter
         p.useTestLoop = testLoop

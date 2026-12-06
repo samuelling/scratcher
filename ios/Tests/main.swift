@@ -165,6 +165,53 @@ do {
     check(p.state.gain > 0.99, "pad open plays")
 }
 
+print("== stereo timecode with a pilot its deck's fader cuts (a WOW over USB): found by itself, then the fader cuts")
+do {
+    let p = Processor(sr: SR)
+    p.control = .timecode; p.simOn = false; p.quad.carrierHz = 1000; p.faderMode = .both; p.setPilotFreq(18000)
+    let blk = 128
+    let cL = UnsafeMutablePointer<Float>.allocate(capacity: blk), cR = UnsafeMutablePointer<Float>.allocate(capacity: blk)
+    let outL = UnsafeMutablePointer<Float>.allocate(capacity: blk), outR = UnsafeMutablePointer<Float>.allocate(capacity: blk)
+    var n = 0, fg = 0.0
+    // open for 1 s, then cut for the second half of every quarter second (1 ms ramps), or no pilot at all
+    func run(_ seconds: Double, pilot: Bool, gains: inout [Double]) {
+        for _ in 0..<Int(seconds * SR / Double(blk)) {
+            for k in 0..<blk {
+                let t = Double(n) / SR, open = t < 1 || t.truncatingRemainder(dividingBy: 0.25) < 0.125
+                fg = open ? min(1, fg + 1 / 48) : max(0, fg - 1 / 48)
+                let th = 2 * Double.pi * 1000 * t, pil = pilot ? 0.25 * fg * sin(2 * Double.pi * 18000 * t) : 0
+                cL[k] = Float(0.488 * sin(th) + pil); cR[k] = Float(0.488 * cos(th) + pil); n += 1
+            }
+            p.render(frames: blk, ctrl: UnsafePointer(cL), ctrlR: UnsafePointer(cR), liveL: nil, liveR: nil, outL: outL, outR: outR)
+            gains.append(p.state.gain)
+        }
+    }
+    var g: [Double] = []
+    run(0.3, pilot: true, gains: &g); check(!p.tcPilot, "pilot not assumed before a third of a second")
+    run(0.6, pilot: true, gains: &g); check(p.tcPilot, "pilot on the timecode found by itself")
+    check(p.state.locked && abs(p.state.v - 1) < 0.02, "timecode still tracks with the pilot on it")
+    g = []; run(2.1, pilot: true, gains: &g)   // t from 0.9 s: open until 1.0, then cutting
+    var openMin = 1.0, cutMax = 0.0
+    for (i, v) in g.enumerated() {
+        let t = 0.9 + Double(i + 1) * Double(blk) / SR; guard t > 1.25 else { continue }
+        let ph = t.truncatingRemainder(dividingBy: 0.25)
+        if ph > 0.02 && ph < 0.12 { openMin = min(openMin, v) }
+        if ph > 0.135 && ph < 0.245 { cutMax = max(cutMax, v) }
+    }
+    print(String(format: "  fader open: gain >= %.2f   cut (from 10 ms after the cut): gain <= %.3f", openMin, cutMax))
+    check(openMin > 0.99 && cutMax < 0.01, "the deck's fader cuts the sound")
+    check(p.state.locked, "platter still tracked through the cuts")
+    // a plain timecode deck (no pilot) is never read as having a fader
+    let q = Processor(sr: SR); q.control = .timecode; q.simOn = false; q.quad.carrierHz = 1000; q.faderMode = .both; q.wowRead = .pilot
+    n = 0; fg = 0; g = []
+    for _ in 0..<Int(2 * SR / Double(blk)) {
+        for k in 0..<blk { let th = 2 * Double.pi * 1000 * Double(n) / SR; cL[k] = Float(0.4 * sin(th)); cR[k] = Float(0.4 * cos(th)); n += 1 }
+        q.render(frames: blk, ctrl: UnsafePointer(cL), ctrlR: UnsafePointer(cR), liveL: nil, liveR: nil, outL: outL, outR: outR)
+    }
+    check(!q.tcPilot && q.state.gain > 0.99, "plain timecode: no pilot, fader left alone")
+    p.control = .wowTone; check(!p.tcPilot, "pilot forgotten when the control signal changes")
+}
+
 print("== tape: Record mode, memory length, Loop over the whole tape")
 do {
     let sr = 48000.0
