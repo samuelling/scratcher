@@ -135,7 +135,7 @@ enum HelpText {
             return [
                 HelpSection("WOW fader", [
                     HelpItem(icon: "dial.medium", title: "Fader",
-                             text: "Which faders control the sound: the WOW's own fader, the on-screen one, both, or neither. With plain timecode there is no deck fader to read, so only the on-screen one cuts; a deck that sends a pilot tone its fader cuts (a WOW over USB) is picked up automatically."),
+                             text: "Which faders control the sound: the WOW's own fader, the on-screen one, both, or neither. With plain timecode there is no deck fader to read, so only the on-screen one cuts; a deck that sends a pilot tone its fader cuts is picked up automatically."),
                     HelpItem(icon: "dot.radiowaves.right", title: "Read WOW fader by",
                              text: "Pilot tone (recommended): the WOW's fader cuts a high pilot beat, so the platter keeps being tracked through every cut. Tone level is for a WOW set up without the pilot."),
                     HelpItem(icon: "line.diagonal", title: "Cut point, Fully open",

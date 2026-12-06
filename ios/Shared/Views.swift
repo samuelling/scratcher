@@ -644,7 +644,7 @@ struct FaderSection: View {
             Text("WOW fader")
         } footer: {
             Text(model.settings.controlSignal == .timecode
-                 ? "Timecode mode: a plain timecode deck has no fader LiveSkratch can read, so only the on-screen fader cuts the sound. A deck that sends a pilot tone its fader cuts (a WOW over USB) is picked up automatically, and Cut point and Fully open then apply."
+                 ? "Timecode mode: a plain timecode deck has no fader LiveSkratch can read, so only the on-screen fader cuts the sound. A deck that sends a pilot tone its fader cuts is picked up automatically, and Cut point and Fully open then apply."
                  : "Pilot tone is the reliable mode: the fader cuts the 18 kHz pilot beat, so the platter is tracked through every cut.")
         }
     }

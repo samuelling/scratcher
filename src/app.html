@@ -1030,8 +1030,8 @@ const fmtLoop = (v) => v >= tapeN() - 0.01 ? 'whole tape' : v < 60 ? v.toFixed(1
 seg('tapeSec', 'tapeSec', () => { loopSliderUI(); param(tapeParams()); });
 seg('loopEnds', 'loopEnds', () => param(tapeParams()));
 const wowReadNote = () => { $('wowReadNote').innerHTML = S.control === 'timecode'
-  ? (S.tcPilot ? '<b>Timecode with a pilot tone:</b> this deck’s own fader cuts a pilot on the timecode (a WOW over USB), so it cuts the sound here too. Cut point and Fully open apply; Read it by doesn’t.'
-    : '<b>Timecode mode:</b> a plain timecode deck has no fader LiveSkratch can read, so only the on-screen fader cuts the sound. (A deck that sends a pilot tone its fader cuts, like a WOW over USB, is picked up automatically.) These settings apply to the WOW tone.')
+  ? (S.tcPilot ? '<b>Timecode with a pilot tone:</b> this deck’s own fader cuts a pilot on the timecode, so it cuts the sound here too. Cut point and Fully open apply; Read it by doesn’t.'
+    : '<b>Timecode mode:</b> a plain timecode deck has no fader LiveSkratch can read, so only the on-screen fader cuts the sound. (A deck that sends a pilot tone its fader cuts is picked up automatically.) These settings apply to the WOW tone.')
   : S.wowRead === 'pilot'
   ? 'WOW <code>wow_settings.txt</code>: <b>fader_left = beat</b>, <b>fader_right = beat</b>. Pilot WAV in the <b>beats</b> folder, control tone in <b>samples</b>, mix knob centered. The platter stays tracked through every cut.'
   : 'Fader cuts the control tone itself. Simple, but LiveSkratch can’t see the platter while the fader is closed.'; };
@@ -1284,7 +1284,7 @@ const HELP = {
       ['═', 'Slider: Cut-in, Curve, Hamster', 'Cut-in is how far you move before sound starts; Curve is how quickly it reaches full volume; Hamster flips the direction.'],
     ]],
     ['WOW fader', [
-      ['◐', 'Fader', 'Which faders control the sound: the WOW’s own, the on-screen one, both, or neither. With plain timecode there is no deck fader to read, so only the on-screen one cuts; a deck that sends a pilot tone its fader cuts (a WOW over USB) is picked up automatically.'],
+      ['◐', 'Fader', 'Which faders control the sound: the WOW’s own, the on-screen one, both, or neither. With plain timecode there is no deck fader to read, so only the on-screen one cuts; a deck that sends a pilot tone its fader cuts is picked up automatically.'],
       ['≈', 'Read it by', 'Pilot tone (recommended): the WOW’s fader cuts a high pilot beat, so the platter keeps being tracked through every cut. Tone level is for a WOW set up without the pilot.'],
       ['╱', 'Cut point, Fully open', 'Where along the WOW fader’s travel the sound starts and reaches full volume.'],
       ['▁', 'Tone gate', 'Below this level the platter counts as stopped. Raise it if a stopped record slowly drifts.'],
