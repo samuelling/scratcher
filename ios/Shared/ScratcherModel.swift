@@ -84,6 +84,7 @@ final class ScratcherModel: ObservableObject {
     private weak var lastProcessor: Processor?
     private var pilotSeen = 0
     private var handDown = false, handStamp = Date.distantPast
+    private var shownLoop = ""
 
     init(host: ScratcherHost) {
         self.host = host
@@ -116,6 +117,7 @@ final class ScratcherModel: ObservableObject {
         if handDown && Date().timeIntervalSince(handStamp) > 0.06 { p.simHandV = 0 }
         live.state = p.state
         p.resetPeaks()
+        if host.loopName != shownLoop { shownLoop = host.loopName; objectWillChange.send() }   // a loop that finished loading: show its name
         // tape overview: the whole tape, or a zoomed window gliding after the needle
         let tape = Double(p.eng.len) / p.sr
         let span = settings.tapeZoom ? min(TapeOverview.zoomSeconds, tape) : tape

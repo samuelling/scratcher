@@ -18,6 +18,7 @@ Differences that are platform limits, not gaps:
 - Switching the WOW from the browser needs the File System Access API (Chrome, Edge).
 - The AUv3 plugin is iOS only.
 - Invisible Hands is web only: the library has JavaScript and Python clients, no Swift one yet.
+- Songs from the Music app and videos from Photos (`ios/App/Media.swift`: the picture follows the needle) are iOS app only: a browser can't open either library. On the web, video scratching is Skreen (samuelling/skreen).
 
 ## Invisible Hands (web)
 

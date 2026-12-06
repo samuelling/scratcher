@@ -1,6 +1,7 @@
 import AVFoundation
 import AudioToolbox
 import Combine
+import MediaPlayer
 
 /// The standalone app's audio: RemoteIO with every input and output channel of the interface,
 /// the WOW on one input, live audio on one or two others, the result on a chosen output pair.
@@ -24,6 +25,11 @@ final class AppHost: ObservableObject, ScratcherHost {
     @Published private(set) var running = false
     @Published private(set) var loopName = ""
     @Published private(set) var beatName = ""
+    /// A song or video is being copied in or decoded.
+    @Published private(set) var loopBusy = false
+    /// The picture of the loop, when the loop is a video (shown at the needle on the Scratch screen).
+    let video = VideoFrames()
+    private var loopTicket = 0   // only the newest load is installed
     @Published var problem: String? = nil
 
     private let loops = LoopSlot()
@@ -80,25 +86,94 @@ final class AppHost: ObservableObject, ScratcherHost {
 
     // MARK: loop
 
+    /// The built-in loop plays at once; a saved file (up to 4 minutes, perhaps a video) takes its place when it has loaded.
     private func loadLoop() {
-        if !loops.loadDefault(fileName: settings.loopFile, into: processor) {
-            problem = "Couldn't open your saved loop, so the built-in loop is playing."
+        loops.install(TestLoop.synthetic(sampleRate: processor.sr), into: processor)
+        loopName = loops.current?.name ?? ""
+        guard let name = settings.loopFile else { video.clear(); return }
+        loadStored(name) { [weak self] ok in
+            if !ok { self?.problem = "Couldn't open your saved loop, so the built-in loop is playing." }
         }
+    }
+    /// Decode a file kept in the app off the main thread, then install it (and read its picture if it is a video).
+    private func loadStored(_ name: String, done: @escaping (Bool) -> Void) {
+        let url = LoopLoader.storeDir.appendingPathComponent(name), sr = processor.sr
+        loopTicket += 1
+        let ticket = loopTicket
+        loopBusy = true
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let l = LoopLoader.load(url: url, sampleRate: sr, maxSeconds: LoopLoader.maxBeatSeconds)
+            DispatchQueue.main.async {
+                guard let self, ticket == self.loopTicket else { return }
+                self.loopBusy = false
+                if let l, abs(sr - self.processor.sr) < 1 {
+                    self.loops.install(l, into: self.processor)
+                    self.loopName = l.name
+                    self.video.load(url: url, seconds: Double(l.frames) / sr)
+                }
+                done(l != nil)
+            }
+        }
+    }
+    private func useBuiltIn() {
+        loopTicket += 1; loopBusy = false
+        video.clear()
+        settings.loopFile = nil
+        loops.install(TestLoop.synthetic(sampleRate: processor.sr), into: processor)
         loopName = loops.current?.name ?? ""
     }
-    func setLoop(file: URL?) {
-        if let file {
-            guard let name = LoopLoader.importFile(file),
-                  let l = LoopLoader.load(url: LoopLoader.storeDir.appendingPathComponent(name), sampleRate: processor.sr) else {
-                problem = "That file couldn't be read as audio."; return
+    func setLoop(file: URL?) { setLoop(file: file, deleteAfter: false) }
+    /// Use a file (audio or video) as the loop: copied into the app, then loaded. `deleteAfter`: the file was a temporary copy.
+    func setLoop(file: URL?, deleteAfter: Bool) {
+        guard let file else { useBuiltIn(); return }
+        loopTicket += 1
+        let ticket = loopTicket
+        loopBusy = true
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let name = LoopLoader.importFile(file)
+            if deleteAfter { try? FileManager.default.removeItem(at: file) }
+            DispatchQueue.main.async {
+                guard let self, ticket == self.loopTicket else { return }
+                guard let name else { self.useBuiltIn(); self.problem = "That file couldn't be copied."; return }
+                self.loadStored(name) { [weak self] ok in
+                    guard let self else { return }
+                    if ok {
+                        self.settings.loopFile = name
+                        if !self.settings.testLoop { self.settings.testLoop = true }   // scratch it, not the live input
+                        self.problem = nil
+                    } else { self.useBuiltIn(); self.problem = "That file has no sound LiveSkratch can read." }
+                }
             }
-            loops.install(l, into: processor)
-            settings.loopFile = name
-        } else {
-            settings.loopFile = nil
-            loops.install(TestLoop.synthetic(sampleRate: processor.sr), into: processor)
         }
-        loopName = loops.current?.name ?? ""
+    }
+    /// A photo-library or other load is on its way (or gave up).
+    func loading(_ on: Bool, problem p: String? = nil) { loopBusy = on; if let p { problem = p } }
+
+    /// Use a song from the music library. Only songs whose sound an app may open: owned or synced ones, downloaded to the phone.
+    func setLoop(song: MPMediaItem) {
+        guard !song.hasProtectedAsset, let src = song.assetURL else {
+            problem = "That song is copy-protected or isn't downloaded, so its sound can't be opened."; return
+        }
+        let title = (song.title ?? "Song").replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(title + ".m4a")
+        try? FileManager.default.removeItem(at: tmp)
+        guard let ex = AVAssetExportSession(asset: AVURLAsset(url: src), presetName: AVAssetExportPresetAppleM4A) else {
+            problem = "That song couldn't be opened."; return
+        }
+        ex.outputURL = tmp
+        ex.outputFileType = .m4a
+        ex.timeRange = CMTimeRange(start: .zero, duration: CMTime(seconds: LoopLoader.maxBeatSeconds, preferredTimescale: 600))
+        loopTicket += 1
+        let ticket = loopTicket
+        loopBusy = true
+        ex.exportAsynchronously { [weak self] in
+            let ok = ex.status == .completed
+            DispatchQueue.main.async {
+                guard let self, ticket == self.loopTicket else { return }
+                if ok { self.setLoop(file: tmp, deleteAfter: true) }
+                else { self.loopBusy = false; self.problem = "That song couldn't be copied out of the music library." }
+            }
+        }
     }
 
     // MARK: beat

@@ -7,7 +7,7 @@ enum LoopLoader {
     static let maxBeatSeconds = 240.0   // a beat file: up to 4 minutes (about 90 MB at 48 kHz)
 
     static func load(url: URL, sampleRate sr: Double, maxSeconds limit: Double = LoopLoader.maxSeconds) -> TestLoop? {
-        guard let f = try? AVAudioFile(forReading: url) else { return nil }
+        guard let f = try? AVAudioFile(forReading: url) else { return loadAsset(url: url, sampleRate: sr, maxSeconds: limit) }
         let inFmt = f.processingFormat
         let inFrames = AVAudioFrameCount(min(Double(f.length), limit * inFmt.sampleRate))
         guard inFrames > 0, let inBuf = AVAudioPCMBuffer(pcmFormat: inFmt, frameCapacity: inFrames) else { return nil }
@@ -28,7 +28,44 @@ enum LoopLoader {
         let data = UnsafeMutablePointer<Float>.allocate(capacity: n * 2)
         let r = target.channelCount > 1 ? ch[1] : ch[0]
         for i in 0..<n { data[2 * i] = ch[0][i]; data[2 * i + 1] = r[i] }
-        return TestLoop(frames: n, data: data, name: url.deletingPathExtension().lastPathComponent)
+        return TestLoop(frames: n, data: data, name: shownName(url))
+    }
+
+    /// The name to show for a stored file: without its extension or the "loop-" / "beat-" it is stored under.
+    static func shownName(_ url: URL) -> String {
+        let n = url.deletingPathExtension().lastPathComponent
+        for p in ["loop-", "beat-"] where n.hasPrefix(p) && n.count > p.count { return String(n.dropFirst(p.count)) }
+        return n
+    }
+
+    /// The sound of a file AVAudioFile can't open (a video): read with an asset reader, resampled to the engine rate, stereo.
+    static func loadAsset(url: URL, sampleRate sr: Double, maxSeconds limit: Double) -> TestLoop? {
+        let asset = AVURLAsset(url: url)
+        let tracks = asset.tracks(withMediaType: .audio)
+        guard !tracks.isEmpty, let reader = try? AVAssetReader(asset: asset) else { return nil }
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sr, AVNumberOfChannelsKey: 2,
+            AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
+        ]
+        let out = AVAssetReaderAudioMixOutput(audioTracks: tracks, audioSettings: settings)
+        guard reader.canAdd(out) else { return nil }
+        reader.add(out)
+        let total = CMTimeGetSeconds(asset.duration)
+        let seconds = total.isFinite && total > 0 ? min(limit, total) : limit
+        reader.timeRange = CMTimeRange(start: .zero, duration: CMTime(seconds: seconds, preferredTimescale: 600))
+        guard reader.startReading() else { return nil }
+        let cap = Int((seconds + 1) * sr)
+        let data = UnsafeMutablePointer<Float>.allocate(capacity: cap * 2)
+        var n = 0
+        while n < cap, let sb = out.copyNextSampleBuffer() {
+            guard let bb = CMSampleBufferGetDataBuffer(sb) else { continue }
+            let frames = min(CMBlockBufferGetDataLength(bb) / 8, cap - n)   // 2 channels of 32-bit floats
+            if frames <= 0 { continue }
+            if CMBlockBufferCopyDataBytes(bb, atOffset: 0, dataLength: frames * 8, destination: data + 2 * n) == kCMBlockBufferNoErr { n += frames }
+        }
+        reader.cancelReading()
+        guard n > 0 else { data.deallocate(); return nil }
+        return TestLoop(frames: n, data: data, name: shownName(url))
     }
 
     /// Where the user's chosen loop is kept (a copy inside the app, so it loads on every launch).

@@ -29,10 +29,12 @@ struct ContentView: View {
     }
 
     var body: some View {
-        ScratcherTabs(model: model, problem: host.problem) {
+        ScratcherTabs(model: model, problem: host.problem,
+                      screen: AnyView(VideoScreen(video: host.video, live: model.live, sampleRate: model.sampleRate))) {
             RoutingSection(host: host, model: model)
             BeatSection(host: host, model: model)
             WowSetupSection()
+            MediaSection(host: host)
         }
     }
 }

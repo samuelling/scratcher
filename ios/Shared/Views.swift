@@ -9,6 +9,8 @@ let revPerSecond = 0.555   // 33⅓ rpm at 1×
 struct ScratcherTabs<Setup: View>: View {
     @ObservedObject var model: ScratcherModel
     var problem: String? = nil
+    /// Something to show at the top of the Scratch screen (the app: the picture of a video loop).
+    var screen: AnyView? = nil
     @ViewBuilder var setup: Setup
 
     @State private var helpTopic: HelpTopic? = nil
@@ -18,7 +20,7 @@ struct ScratcherTabs<Setup: View>: View {
 
     var body: some View {
         TabView {
-            PlayView(model: model, problem: problem, onHelp: { helpTopic = .scratch })
+            PlayView(model: model, problem: problem, screen: screen, onHelp: { helpTopic = .scratch })
                 .tabItem { Label("Scratch", systemImage: "opticaldisc") }
             NavigationStack {
                 Form {
@@ -70,10 +72,11 @@ struct PlayView: View {
     @ObservedObject var model: ScratcherModel
     @ObservedObject private var live: LiveState
     var problem: String?
+    var screen: AnyView? = nil
     var onHelp: () -> Void = {}
-    init(model: ScratcherModel, problem: String?, onHelp: @escaping () -> Void = {}) {
+    init(model: ScratcherModel, problem: String?, screen: AnyView? = nil, onHelp: @escaping () -> Void = {}) {
         _model = ObservedObject(wrappedValue: model); _live = ObservedObject(wrappedValue: model.live)
-        self.problem = problem; self.onHelp = onHelp
+        self.problem = problem; self.screen = screen; self.onHelp = onHelp
     }
     @Environment(\.horizontalSizeClass) private var sizeClass
 
@@ -87,6 +90,7 @@ struct PlayView: View {
                         Label(problem, systemImage: "exclamationmark.triangle")
                             .font(Theme.wide(14, .medium)).foregroundStyle(Theme.red)
                     }
+                    if let screen { screen }
                     if wide {
                         HStack(alignment: .center, spacing: 28) {
                             PlatterView(model: model).frame(maxWidth: min(440, geo.size.height - 140))

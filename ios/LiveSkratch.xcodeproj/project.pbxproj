@@ -291,6 +291,7 @@
 				INFOPLIST_FILE = "LiveSkratch-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = LiveSkratch;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSAppleMusicUsageDescription = "LiveSkratch opens a song you pick from your music library, so you can scratch it.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "LiveSkratch listens to your audio interface: the WOW's control tone, and the live audio you scratch.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -323,6 +324,7 @@
 				INFOPLIST_FILE = "LiveSkratch-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = LiveSkratch;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSAppleMusicUsageDescription = "LiveSkratch opens a song you pick from your music library, so you can scratch it.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "LiveSkratch listens to your audio interface: the WOW's control tone, and the live audio you scratch.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

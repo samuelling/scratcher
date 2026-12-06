@@ -118,18 +118,26 @@ enum HelpText {
                              text: "Phone mixers that send only their stereo mix over USB (the Roland GO:MIXER PRO and PRO-X, for example) can't keep the control signal apart from the music. Workaround with a WOW: pan the WOW hard left and a mono source hard right, then pick input 1 for the WOW and input 2 for both Live L and R."),
                 ]))
             }
-            sections.append(HelpSection("Getting ready", [
+            var ready: [HelpItem] = [
                 HelpItem(icon: "dot.radiowaves.left.and.right", title: "Control signal",
                          text: "WOW tone: the LiveSkratch tone played by a WOW (it has a mono output). Stereo timecode: Serato or Traktor control vinyl or CDs, or the LiveSkratch timecode file played by an SC-1000 / SC-500. Stereo timecode needs two inputs and tracks even more tightly."),
                 HelpItem(icon: "repeat", title: "What you scratch",
-                         text: "Loop plays the built-in loop (an “ahhh”, a “fresh”, then a kick, a snare and a hi-hat, each on its own), or any audio file you load, so you can practise without other gear. Live input scratches whatever comes in from your interface."),
+                         text: "Loop plays the built-in loop (an “ahhh”, a “fresh”, then a kick, a snare and a hi-hat back to back for scratch drumming), or any audio file you load, so you can practise without other gear. Live input scratches whatever comes in from your interface."),
+            ]
+            if !plugin {
+                ready.append(
+                HelpItem(icon: "film", title: "Scratch a song or a video",
+                         text: "Load a song from the Music app, or a video from Photos or Files: the first 4 minutes play round and round as the loop. A video's picture shows on the Scratch screen and follows the needle; tap it for full screen. Songs from an Apple Music subscription are copy-protected, so the list leaves them out: it shows the songs you own and have downloaded. Anything saved in Photos or Files can be loaded, a screen recording included."))
+            }
+            ready += [
                 HelpItem(icon: "hand.draw", title: "Virtual platter",
                          text: "Scratch by dragging the on-screen platter. No WOW needed."),
                 HelpItem(icon: "scope", title: "Calibrate",
                          text: "Do this once per session: WOW in LiveSkratch mode, motor on, hands off, fader open, then tap Calibrate. It measures the WOW's exact speed and levels."),
                 HelpItem(icon: "waveform.badge.magnifyingglass", title: "Diagnostics",
                          text: "Records 10 seconds of what the app hears and plays. Share it if something doesn't sound right."),
-            ]))
+            ]
+            sections.append(HelpSection("Getting ready", ready))
             return sections
         case .feel:
             return [
