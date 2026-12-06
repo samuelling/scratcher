@@ -130,8 +130,8 @@ final class AppHost: ObservableObject, ScratcherHost {
         let ticket = loopTicket
         loopBusy = true
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let name = LoopLoader.importFile(file)
-            if deleteAfter { try? FileManager.default.removeItem(at: file) }
+            let name = LoopLoader.importFile(file, move: deleteAfter)
+            if deleteAfter { try? FileManager.default.removeItem(at: file) }   // still there only if the move failed
             DispatchQueue.main.async {
                 guard let self, ticket == self.loopTicket else { return }
                 guard let name else { self.useBuiltIn(); self.problem = "That file couldn't be copied."; return }

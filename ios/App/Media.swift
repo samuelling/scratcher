@@ -32,10 +32,10 @@ final class VideoFrames: ObservableObject {
         clear()
         let ticket = self.ticket
         let asset = AVURLAsset(url: url)
-        Task { [weak self] in
+        Task { @MainActor [weak self] in
             let tracks = (try? await asset.loadTracks(withMediaType: .video)) ?? []
             if tracks.isEmpty { return }
-            await MainActor.run { self?.start(asset: asset, seconds: seconds, ticket: ticket) }
+            self?.start(asset: asset, seconds: seconds, ticket: ticket)
         }
     }
 

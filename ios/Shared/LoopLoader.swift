@@ -75,8 +75,8 @@ enum LoopLoader {
         return d
     }
 
-    /// Copy a picked file into the app and return the stored copy's file name.
-    static func importFile(_ url: URL, prefix: String = "loop-") -> String? {
+    /// Copy a picked file into the app (or move it there: a temporary copy of a big video) and return the stored file's name.
+    static func importFile(_ url: URL, prefix: String = "loop-", move: Bool = false) -> String? {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let name = prefix + url.lastPathComponent
@@ -84,6 +84,9 @@ enum LoopLoader {
         // remove older imports
         for f in (try? FileManager.default.contentsOfDirectory(at: storeDir, includingPropertiesForKeys: nil)) ?? []
         where f.lastPathComponent.hasPrefix(prefix) { try? FileManager.default.removeItem(at: f) }
-        do { try FileManager.default.copyItem(at: url, to: dst); return name } catch { return nil }
+        do {
+            if move { try FileManager.default.moveItem(at: url, to: dst) } else { try FileManager.default.copyItem(at: url, to: dst) }
+            return name
+        } catch { return nil }
     }
 }
