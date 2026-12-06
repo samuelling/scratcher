@@ -100,6 +100,8 @@ class ToneDecoder {
 
 // The tape: live audio is recorded round a ring of `len` samples (16-bit, so 5 minutes of stereo is ~58 MB).
 // The needle (play) can sit anywhere on what has been recorded, never ahead of now.
+const SLOW_SPEED = 0.1;   // below this speed (1 = normal) the sound fades out towards a stop
+
 class ScratchEngine {
   constructor(sr, seconds = 45) {
     this.sr = sr;
@@ -120,7 +122,7 @@ class ScratchEngine {
     this.snapDelay = Math.round(0.18 * sr);
     this.xfade = 0; this.xfadeLen = Math.round(0.025 * sr); this.xfadePos = 0;
     this.frozen = false; this.freezeW = 0; this.loopLen = Math.round(4 * sr);
-    this.gain = 0; this.outGain = 1;
+    this.gain = 0; this.outGain = 1; this.slowG = 1;
     this.started = false;
     this.dcA = Math.exp(-2 * Math.PI * 6 / sr);
     this.dxL = 0; this.dyL = 0; this.dxR = 0; this.dyR = 0;
@@ -188,6 +190,10 @@ class ScratchEngine {
       if (this.locked) rate = 1;
     } else { this.locked = false; this.steadyCount = 0; }
     this.rate = rate;
+    // A pickup hears how fast the groove moves. Under a tenth of normal speed the sound fades with the square of the speed,
+    // so a held record that trembles a little is a faint murmur, not the audio at full level in ultra slow motion.
+    const slow = Math.abs(rate);
+    this.slowG = slow >= SLOW_SPEED ? 1 : (slow / SLOW_SPEED) * (slow / SLOW_SPEED);
 
     this.play += rate;
     const top = (this.frozen ? this.freezeW : this.w);
@@ -224,7 +230,7 @@ class ScratchEngine {
     // DC blocker: a stopped record is silence, not a held sample
     this.dyL = this.dcA * (this.dyL + l - this.dxL); this.dxL = l;
     this.dyR = this.dcA * (this.dyR + r - this.dxR); this.dxR = r;
-    const g = this.gain * this.outGain;
+    const g = this.gain * this.outGain * this.slowG;
     out[0] = this.dyL * g; out[1] = this.dyR * g;
   }
 }

@@ -255,6 +255,8 @@ public final class ScratchEngine {
     var freezeW = 0
     public var loopLen: Int
     public private(set) var gain = 0.0
+    static let slowSpeed = 0.1                    // below this speed (1 = normal) the sound fades out towards a stop
+    public private(set) var slowG = 1.0
     public var outGain = 1.0
     var started = false
     let dcA: Double
@@ -329,6 +331,10 @@ public final class ScratchEngine {
             if locked { r = 1 }
         } else { locked = false; steadyCount = 0 }
         rate = r
+        // A pickup hears how fast the groove moves. Under a tenth of normal speed the sound fades with the square of the speed,
+        // so a held record that trembles a little is a faint murmur, not the audio at full level in ultra slow motion.
+        let slow = abs(r) / ScratchEngine.slowSpeed
+        slowG = slow >= 1 ? 1 : slow * slow
 
         play += r
         let top = Double(frozen ? freezeW : w)
@@ -358,7 +364,7 @@ public final class ScratchEngine {
         gain += (fader - gain) * 0.03                          // ~0.7 ms fader smoothing
         dyL = dcA * (dyL + l - dxL); dxL = l                   // DC blocker: a stopped record is silence
         dyR = dcA * (dyR + rr - dxR); dxR = rr
-        let g = gain * outGain
+        let g = gain * outGain * slowG
         return (dyL * g, dyR * g)
     }
 }

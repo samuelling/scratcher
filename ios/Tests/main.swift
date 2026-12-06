@@ -321,5 +321,30 @@ do {
     check(checked > 300 && worst < 0.004, "the reported loop position is the sound under the needle")
 }
 
+print("== the sound fades out as the record slows to a stop (a held record that trembles is a murmur, not rumble)")
+do {
+    let e = ScratchEngine(sr: SR, seconds: 45); e.mode = .stay; e.lockEnabled = false
+    var sd: UInt32 = 3
+    func hiss() -> Float { sd = sd &* 1664525 &+ 1013904223; return Float(sd) / 4294967296 - 0.5 }
+    /// Level of the output over `secs` with the record moving at v(t).
+    func level(_ secs: Double, _ v: (Double) -> Double) -> Double {
+        var sum = 0.0; let n = Int(secs * SR)
+        for i in 0..<n { let x = hiss(); let (l, _) = e.step(x, x, v(Double(i) / SR), 1); sum += l * l }
+        return (sum / Double(n)).squareRoot()
+    }
+    _ = level(3, { _ in 1 })
+    let playing = level(1, { _ in 1 })
+    let half = level(1, { _ in 0.5 }), fifth = level(1, { _ in 0.2 })
+    _ = level(1, { _ in 1 })
+    let tremble = level(3, { t in 0.03 * sin(2 * Double.pi * 3 * t) })   // held, trembling: up to 3 % of normal speed
+    _ = level(0.2, { _ in 0 })
+    let still = level(1, { _ in 0 })
+    print(String(format: "  against normal play: half speed %.1f dB, a fifth %.1f dB, a trembling held record %.0f dB, stopped %.0f dB",
+                 20 * log10(half / playing), 20 * log10(fifth / playing), 20 * log10(tremble / playing), 20 * log10(max(1e-9, still) / playing)))
+    check(abs(20 * log10(half / playing)) < 4 && abs(20 * log10(fifth / playing)) < 8, "scratch speeds keep their level")
+    check(e.slowG == 0 && tremble < 0.1 * playing, "a trembling held record is at least 20 dB down")
+    check(still < 1e-6, "a stopped record is silent")
+}
+
 print(failures == 0 ? "\nALL PASS" : "\n\(failures) FAILURE(S)")
 exit(failures == 0 ? 0 : 1)
