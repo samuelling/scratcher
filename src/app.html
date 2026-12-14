@@ -49,6 +49,14 @@
   #handsBadge { margin-right: 10px; }
   header .tabs { margin-left: 10px; }
   header .tabs button { padding: 6px 16px; font-size: 14px; }
+  /* narrow screens: the three tabs get a row of their own under the name, full width */
+  @media (max-width: 720px) {
+    header { flex-wrap: wrap; row-gap: 10px; padding: 12px 14px; }
+    header .tabs { order: 9; flex: 1 0 100%; display: flex; margin-left: 0; }
+    header .tabs button { flex: 1; padding: 8px 0; }
+    header .sub { display: none; }
+    main { padding: 14px 14px 44px; }
+  }
   .playmode button { min-width: 84px; }
   .playmode button[data-v=record].on { background: var(--R); color: #000; }
   .playmode button[data-v=loop].on { background: var(--A); color: #000; }
@@ -118,6 +126,13 @@
            -webkit-mask: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 5px); mask: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 5px); }
   .calres { font: 500 15px var(--mono); color: var(--dim); }
   .calres.good { color: var(--G); } .calres.bad { color: var(--R); }
+  .card h3 { margin: 16px 0 10px; padding-top: 14px; border-top: 1.5px solid var(--line); font: 600 12px/1 var(--wide); letter-spacing: 0.16em; color: var(--dim); text-transform: uppercase; }
+  .morelbl { margin: 4px 2px -8px; font: 600 12px/1 var(--wide); letter-spacing: 0.16em; color: var(--dim); text-transform: uppercase; }
+  details.fold > summary { display: flex; align-items: center; list-style: none; }
+  details.fold > summary::-webkit-details-marker { display: none; }
+  details.fold > summary::after { content: '+'; margin-left: auto; font: 500 18px/0.6 var(--mono); color: var(--ink); }
+  details.fold[open] > summary { margin-bottom: 12px; }
+  details.fold[open] > summary::after { content: '−'; }
   details summary { cursor: pointer; color: var(--dim); font: 600 13px/1 var(--wide); letter-spacing: 0.16em; text-transform: uppercase; }
   details ol { padding-left: 18px; margin: 10px 0 0; color: var(--ink); font-size: 15px; }
   details li { margin-bottom: 6px; }
@@ -145,6 +160,7 @@
   #gate-overlay h2 span { color: var(--R); }
   #gate-overlay p { color: var(--dim); font-size: 16px; }
   .err { color: var(--R); font-size: 14px; min-height: 1em; }
+  .err:empty { display: none; }
 </style>
 </head>
 <body>
@@ -210,14 +226,14 @@
           </div>
         </div>
         <div class="meters" style="margin-top:14px">
-          <span id="mCtrlLbl">WOW in</span><div class="bar"><i class="mCtrl"></i></div>
+          <span class="mCtrlLbl">WOW in</span><div class="bar"><i class="mCtrl"></i></div>
           <span>live in</span><div class="bar"><i class="mLive"></i></div>
           <span>out</span><div class="bar"><i class="mOut"></i></div>
         </div>
       </div>
       <div class="card" id="simCard">
-        <h2>Virtual platter</h2>
-        <p class="note" style="margin-top:0">Control is set to <b>Virtual platter</b>: drag the record with the mouse. The app plays the same control signal a WOW or timecode deck would and runs it through the real decoder.</p>
+        <h2>On-screen platter</h2>
+        <p class="note" style="margin-top:0">Your deck is the <b>on-screen platter</b> (Setup, step 1): drag the record with the mouse. The app plays the same control signal a WOW or timecode deck would and runs it through the real decoder.</p>
         <div class="row">
           <button id="simMotor" class="on">Motor on</button>
           <label style="min-width:auto">WOW fader</label>
@@ -256,30 +272,65 @@
   </section>
 
   <!-- ================= SETUP ================= -->
+  <!-- Four numbered steps, in the order you set things up, then More. Each step shows only what your deck needs. -->
   <section class="tab" id="tab-setup">
     <div class="col">
       <div class="card">
-        <h2>Control signal</h2>
-        <div class="row"><label>From</label><select id="ctrlDev" class="grow"></select></div>
-        <div class="row"><label>Signal</label>
-          <div class="seg" id="control"><button data-v="wow">WOW tone</button><button data-v="timecode">Stereo timecode</button></div>
-        </div>
+        <h2>1 · Your deck</h2>
+        <div class="row"><div class="seg" id="deck"><button data-v="sim">On-screen platter</button><button data-v="wow">WOW</button><button data-v="timecode">Timecode deck</button></div></div>
+        <p class="note" id="deckNote" style="margin-top:0"></p>
         <div class="row" id="tcRow"><label>Timecode</label>
           <div class="seg" id="tcType"><button data-v="1000">Serato · LiveSkratch</button><button data-v="2000">Traktor</button></div>
         </div>
-        <div class="row ctrlChRow"><label id="ctrlALbl">WOW on</label><select id="ctrlA"></select>
-          <span id="ctrlBWrap"><label style="min-width:auto;margin:0 6px 0 10px">R on</label><select id="ctrlB"></select></span></div>
-        <p class="note" id="ctrlNote" style="margin-top:0"></p>
+        <div id="wowCard">
+          <h3>WOW setup</h3>
+          <div id="wowNoFs" class="note" style="margin-top:0" hidden>Switching the WOW from the browser needs Chrome or Edge. In other browsers, use <code>wow/scratcher-mode.command</code> on a Mac.</div>
+          <div id="wowFs">
+            <div class="row"><button id="wowPick">Choose the WOW drive</button><span class="calres" id="wowName">not chosen</span></div>
+            <div class="row"><label>Mode</label>
+              <div class="seg" id="wowMode"><button data-v="normal">Normal</button><button data-v="liveskratch">LiveSkratch</button></div>
+            </div>
+            <div class="calres" id="wowState"></div>
+            <p class="note"><b>LiveSkratch</b> sets all your own beats and samples aside on the WOW (in its <code>LiveSkratch/</code> folder), loads the control tone and pilot beat, and sets the fader to cut the pilot beat. <b>Normal</b> puts everything back as it was, with the fader cutting the samples only so the beat always plays. Afterwards, eject the WOW and restart it: it only reads its files at start-up.</p>
+          </div>
+        </div>
       </div>
       <div class="card">
-        <h2>What you scratch</h2>
+        <h2>2 · What you scratch</h2>
         <div class="row"><label>From</label><select id="liveDev" class="grow"></select></div>
         <div class="row" id="liveFileRow" style="display:none"><label>File</label><input type="file" id="liveFile" accept="audio/*" class="grow"></div>
-        <div class="row" id="liveChRow"><label>Live L</label><select id="liveL"></select><label style="min-width:auto;margin:0 6px 0 10px">R</label><select id="liveR"></select></div>
         <p class="note" id="liveNote" style="margin-top:0"></p>
       </div>
+    </div>
+    <div class="col">
       <div class="card">
-        <h2>Beat to scratch over</h2>
+        <h2>3 · Sound in and out</h2>
+        <div class="row ctrlRow"><label>Deck in</label><select id="ctrlDev" class="grow"></select></div>
+        <div class="row ctrlRow ctrlChRow"><label id="ctrlALbl">WOW on</label><select id="ctrlA"></select>
+          <span id="ctrlBWrap"><label style="min-width:auto;margin:0 6px 0 10px">R on</label><select id="ctrlB"></select></span></div>
+        <p class="note ctrlRow" id="ctrlNote" style="margin-top:0"></p>
+        <div class="row" id="liveChRow"><label>Live L</label><select id="liveL"></select><label style="min-width:auto;margin:0 6px 0 10px">R</label><select id="liveR"></select></div>
+        <p class="note" id="liveChNote" style="margin-top:0"></p>
+        <div class="row" id="outRow"><label>Output</label><select id="outDev" class="grow"></select></div>
+        <div class="row"><label>Channels</label><select id="outCh"></select><span class="note" style="margin:0" id="outChNote"></span></div>
+        <p class="note" style="margin-top:0">If your interface's direct monitoring blends the raw tone into outputs 1–2, send LiveSkratch to another pair or turn direct monitoring off.</p>
+        <div class="row"><label>Volume</label><input type="range" id="outGain" class="grow" min="0" max="1.5" step="0.01" value="1"><output id="outGainOut">100%</output></div>
+        <div class="meters">
+          <span class="mCtrlLbl">WOW in</span><div class="bar"><i class="mCtrl"></i></div>
+          <span>live in</span><div class="bar"><i class="mLive"></i></div>
+          <span>out</span><div class="bar"><i class="mOut"></i></div>
+        </div>
+        <p class="err" id="routeErr"></p>
+      </div>
+      <div class="card" id="calCard">
+        <h2>4 · Calibrate</h2>
+        <div class="row"><button id="calBtn" class="primary">Calibrate (motor on, hands off)</button></div>
+        <div class="calres" id="calRes">not calibrated — using nominal 1×</div>
+        <div class="row"><label>Flip direction</label><button id="flipBtn">off</button></div>
+      </div>
+      <div class="morelbl">More</div>
+      <details class="card fold" id="beatFold">
+        <summary>Beat to scratch over</summary>
         <div class="row"><label>From</label><select id="beatDev" class="grow"></select></div>
         <div class="row" id="beatTabRow" style="display:none"><button id="beatTabBtn">Choose a tab…</button><span class="note" id="beatTabName" style="margin:0"></span></div>
         <div class="row" id="beatFileRow" style="display:none"><label>File</label><input type="file" id="beatFile" accept="audio/*" class="grow"></div>
@@ -287,52 +338,22 @@
         <div class="row beatOn"><label>Level</label><input type="range" id="beatLevel" class="grow" min="0" max="1.5" step="0.01" value="0.8"><output id="beatLevelOut">80%</output></div>
         <div class="row beatOn"><label>Out</label><select id="beatOut"></select></div>
         <p class="note" id="beatNote" style="margin-top:0"></p>
-      </div>
-      <div class="card">
-        <h2>Output</h2>
-        <div class="row" id="outRow"><label>Device</label><select id="outDev" class="grow"></select></div>
-        <div class="row"><label>Channels</label><select id="outCh"></select><span class="note" style="margin:0" id="outChNote"></span></div>
-        <p class="note" style="margin-top:0">If your interface's direct monitoring blends the raw tone into outputs 1–2, send LiveSkratch to another pair or turn direct monitoring off.</p>
-        <div class="row"><label>Volume</label><input type="range" id="outGain" class="grow" min="0" max="1.5" step="0.01" value="1"><output id="outGainOut">100%</output></div>
-        <div class="meters">
-          <span>WOW in</span><div class="bar"><i class="mCtrl"></i></div>
-          <span>live in</span><div class="bar"><i class="mLive"></i></div>
-          <span>out</span><div class="bar"><i class="mOut"></i></div>
-        </div>
-        <p class="err" id="routeErr"></p>
-      </div>
-    </div>
-    <div class="col">
-      <div class="card" id="wowCard">
-        <h2>WOW setup</h2>
-        <div id="wowNoFs" class="note" style="margin-top:0" hidden>Switching the WOW from the browser needs Chrome or Edge. In other browsers, use <code>wow/scratcher-mode.command</code> on a Mac.</div>
-        <div id="wowFs">
-          <div class="row"><button id="wowPick">Choose the WOW drive</button><span class="calres" id="wowName">not chosen</span></div>
-          <div class="row"><label>Mode</label>
-            <div class="seg" id="wowMode"><button data-v="normal">Normal</button><button data-v="liveskratch">LiveSkratch</button></div>
-          </div>
-          <div class="calres" id="wowState"></div>
-          <p class="note"><b>LiveSkratch</b> sets all your own beats and samples aside on the WOW (in its <code>LiveSkratch/</code> folder), loads the control tone and pilot beat, and sets the fader to cut the pilot beat. <b>Normal</b> puts everything back as it was, with the fader cutting the samples only so the beat always plays. Afterwards, eject the WOW and restart it: it only reads its files at start-up.</p>
-        </div>
-      </div>
-      <div class="card">
-        <h2>Calibrate</h2>
-        <div class="row"><button id="calBtn" class="primary">Calibrate (motor on, hands off)</button></div>
-        <div class="calres" id="calRes">not calibrated — using nominal 1×</div>
-        <div class="row"><label>Flip direction</label><button id="flipBtn">off</button></div>
-        <div class="row"><button id="recBtn">Record 10 s diagnostic</button><span class="calres" id="recRes"></span></div>
-        <p class="note">Saves 10 s of the raw control input, live input, output and fader as a WAV for debugging. Scratch, cut and let it ride while it records.</p>
-      </div>
-      <div class="card">
-        <h2>Tone files</h2>
-        <p class="note" style="margin-top:0">The WOW setup above installs these for you. To load them by hand: the control tone goes in the WOW's <b>samples</b> folder, the pilot in <b>beats</b>. The stereo timecode is for an SC-1000 / SC-500.</p>
+      </details>
+      <details class="card fold">
+        <summary>Tone files</summary>
+        <p class="note" style="margin-top:0">WOW setup (step 1) puts the control tone and the pilot on a WOW for you. To load them by hand: the control tone goes in the WOW's <b>samples</b> folder, the pilot in <b>beats</b>. The stereo timecode is for an SC-1000 / SC-500.</p>
         <div class="row">
           <select id="toneLen"><option value="10" selected>10 s</option><option value="29">29 s</option></select>
           <button id="toneBtn">Control tone</button>
           <button id="pilotBtn">Pilot</button>
           <button id="tcBtn">Stereo timecode</button>
         </div>
-      </div>
+      </details>
+      <details class="card fold">
+        <summary>Diagnostics</summary>
+        <div class="row"><button id="recBtn">Record 10 s diagnostic</button><span class="calres" id="recRes"></span></div>
+        <p class="note">Saves 10 s of the raw control input, live input, output and fader as a WAV for debugging. Scratch, cut and let it ride while it records.</p>
+      </details>
     </div>
   </section>
 
@@ -401,6 +422,8 @@ const store = {
 
 const S = {
   ctrlDev: store.get('ctrlDev', 'sim'), ctrlCh: store.get('ctrlCh', 'L'),
+  // Setup step 1: what turns the record ('sim' the on-screen platter, 'wow', 'timecode'), and the last real control input, for coming back from the on-screen platter
+  deck: store.get('deck', null), ctrlReal: store.get('ctrlReal', ''),
   liveDev: store.get('liveDev', 'test'), liveCh: store.get('liveCh', 'S'),
   outDev: store.get('outDev', ''), outPair: store.get('outPair', 0),
   smooth: store.get('smooth', 2), mode: store.get('mode', 'snap'), snapDelay: store.get('snapDelay', 180),
@@ -427,6 +450,7 @@ if (!store.get('tcSerato', false)) {   // timecode now follows Serato's phase: a
   if (S.control === 'timecode') { S.flip = false; S.calInfo = null; store.set('flip', false); store.set('calInfo', null); }
   store.set('tcSerato', true);
 }
+if (!['sim', 'wow', 'timecode'].includes(S.deck)) S.deck = S.ctrlDev === 'sim' ? 'sim' : S.control === 'timecode' ? 'timecode' : 'wow';   // from before there was a deck choice
 const save = (k) => store.set(k, S[k]);
 
 let ctx, node, ctrlBus, liveMerger, master, outNodes = [];
@@ -627,16 +651,19 @@ function chanUI() {
   const sim = S.ctrlDev === 'sim', tc = S.control === 'timecode', fileish = S.liveDev === 'test' || S.liveDev === 'file';
   fillN($('ctrlA'), chans.ctrl, S.ctrlA); fillN($('ctrlB'), chans.ctrl, S.ctrlB);
   fillN($('liveL'), chans.live, S.liveL); fillN($('liveR'), chans.live, S.liveR);
-  document.querySelector('.ctrlChRow').style.display = sim ? 'none' : '';
+  document.querySelectorAll('.ctrlRow').forEach(el => { el.style.display = S.deck === 'sim' ? 'none' : ''; });   // only what this deck uses
+  if (sim) document.querySelector('.ctrlChRow').style.display = 'none';
   $('ctrlBWrap').style.display = tc ? '' : 'none';
   $('ctrlALbl').textContent = tc ? 'Timecode L' : 'WOW on';
-  $('mCtrlLbl').textContent = tc ? 'timecode' : 'WOW in';
+  document.querySelectorAll('.mCtrlLbl').forEach(e => { e.textContent = sim ? 'platter' : tc ? 'timecode' : 'WOW in'; });
   $('liveChRow').style.display = fileish ? 'none' : '';
   const few = (n) => n <= 2 ? ' If your interface has more inputs, this browser may only be passing the first two: use Chrome or Firefox, send the sources to inputs 1–2, or use the iPhone app.' : '';
-  $('ctrlNote').textContent = sim ? 'Drag the platter on the Scratch tab. No deck needed.'
+  $('ctrlNote').textContent = sim ? 'No audio input yet: plug in your interface. Until then the on-screen platter stands in.'
     : `${chans.ctrl} channel${chans.ctrl > 1 ? 's' : ''} from this device.` + (tc ? ' Pick the timecode deck’s left and right.' : ' The WOW is mono: pick the one input it’s on.') + few(chans.ctrl);
-  $('liveNote').textContent = fileish ? (S.liveDev === 'test' ? 'A built-in loop of three things to scratch, each on its own: a vocoded “ahhh”, a “fresh”, then a kick, a snare and a hi-hat back to back, for scratch drumming. Practise without other gear.' : 'Any audio file, played on a loop.')
-    : `${chans.live} channel${chans.live > 1 ? 's' : ''} from this device. For a mono source, pick the same input for L and R.` + few(chans.live);
+  $('liveNote').textContent = S.liveDev === 'test' ? 'A built-in loop of three things to scratch, each on its own: a vocoded “ahhh”, a “fresh”, then a kick, a snare and a hi-hat back to back, for scratch drumming. Practise without other gear.'
+    : S.liveDev === 'file' ? 'Any audio file, played on a loop.' : 'Whatever comes in from this device: a synth, a mic, a drum machine. Pick its inputs in step 3.';
+  $('liveChNote').style.display = fileish ? 'none' : '';
+  $('liveChNote').textContent = `${chans.live} channel${chans.live > 1 ? 's' : ''} from the live device. For a mono source, pick the same input for L and R.` + few(chans.live);
 }
 for (const [id, key] of [['ctrlA', 'ctrlA'], ['ctrlB', 'ctrlB'], ['liveL', 'liveL'], ['liveR', 'liveR']]) {
   $(id).addEventListener('change', (e) => { S[key] = parseInt(e.target.value, 10); save(key); if (node) applyRouting(); });
@@ -652,14 +679,16 @@ async function refreshDevices() {
     if (opts.some(o => o[0] === val)) sel.value = val;
   };
   const inOpts = ins.map((d, i) => [d.deviceId, d.label || ('Input ' + (i + 1))]);
-  fill($('ctrlDev'), [['sim', '◎ Virtual platter (test)'], ...inOpts], S.ctrlDev);
+  // The on-screen platter is a deck choice (step 1), not a device: this list is the real inputs.
+  fill($('ctrlDev'), inOpts.length ? inOpts : [['sim', 'No audio input yet']], S.deck === 'sim' ? S.ctrlReal : S.ctrlDev);
   fill($('liveDev'), [['test', '♫ Built-in “ahhh / fresh / drums” loop'], ['file', '📂 Audio file…'], ...inOpts], S.liveDev);
   fill($('beatDev'), [['off', 'Off'], ...(navigator.mediaDevices.getDisplayMedia ? [['tab', '🌐 Another tab (share its sound)']] : []), ['file', '📂 Audio file…'], ...inOpts], S.beatDev);
   S.beatDev = $('beatDev').value;
   if ('setSinkId' in AudioContext.prototype) {
     fill($('outDev'), outs.map((d, i) => [d.deviceId === 'default' ? '' : d.deviceId, d.label || ('Output ' + (i + 1))]), S.outDev);
   } else $('outRow').style.display = 'none';
-  S.ctrlDev = $('ctrlDev').value; S.liveDev = $('liveDev').value;
+  if (S.deck !== 'sim') S.ctrlDev = $('ctrlDev').value || 'sim';
+  S.liveDev = $('liveDev').value;
 }
 
 async function setOutput(id) {
@@ -968,14 +997,41 @@ function syncButtons() {
   $('hamBtn').textContent = S.hamster ? 'on' : 'off'; $('hamBtn').classList.toggle('on', S.hamster);
 }
 
+const DECK_NOTE = {
+  sim: 'Drag the record on the Scratch tab. No gear needed: for trying things out, and for practising anywhere.',
+  wow: 'The Headache Sound WOW, through an audio interface. It plays the LiveSkratch tone in place of your samples: set that up once in WOW setup, just below.',
+  timecode: 'An SC-1000 or SC-500 playing the LiveSkratch timecode file, or Serato / Traktor control vinyl or CDs. Needs two inputs. Calibrate detects the exact timecode.',
+};
 function controlUI() {
-  $('tcRow').style.display = S.control === 'timecode' ? '' : 'none';
+  $('deck').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === S.deck));
+  $('deckNote').textContent = DECK_NOTE[S.deck];
+  $('tcRow').style.display = S.deck === 'timecode' ? '' : 'none';
+  $('wowCard').style.display = S.deck === 'wow' ? '' : 'none';
+  $('calCard').style.display = S.deck === 'sim' ? 'none' : '';   // nothing to calibrate on the on-screen platter
   chanUI();
 }
-seg('control', 'control', () => {   // a different signal: the old calibration no longer applies
-  S.calInfo = null; S.flip = false; S.calib = 1; S.balance = 1; ['calInfo', 'flip', 'calib', 'balance'].forEach(save); clearTcPilot();
+// The deck was just chosen: point the control input at it. The on-screen platter is control device 'sim';
+// a real deck is the last real input used, and its signal (a WOW's tone, or stereo timecode).
+function applyDeck() {
+  if (S.deck === 'sim') {
+    if (S.ctrlDev !== 'sim') { S.ctrlReal = S.ctrlDev; save('ctrlReal'); }
+    S.ctrlDev = 'sim';
+  } else {
+    if (S.control !== S.deck) {   // a different signal: the old calibration no longer applies
+      S.control = S.deck; S.calInfo = null; S.flip = false; S.calib = 1; S.balance = 1;
+      ['control', 'calInfo', 'flip', 'calib', 'balance'].forEach(save);
+    }
+    if (S.ctrlDev === 'sim') {
+      const opts = [...$('ctrlDev').options].map(o => o.value);
+      S.ctrlDev = opts.includes(S.ctrlReal) && S.ctrlReal ? S.ctrlReal : (opts[0] || 'sim');
+      if (S.ctrlDev !== 'sim') $('ctrlDev').value = S.ctrlDev;
+    }
+  }
+  save('ctrlDev'); clearTcPilot();
   controlUI(); syncButtons(); showCal(); wowReadNote(); if (node) { sendAllParams(); applyRouting(); }
-});
+}
+seg('deck', 'deck', applyDeck);
+function chooseDeck(v) { S.deck = v; save('deck'); applyDeck(); }
 seg('tcType', 'tcType', () => { S.carrierHz = parseFloat(S.tcType); S.calInfo = null; save('carrierHz'); save('calInfo'); showCal(); param({ carrierHz: S.carrierHz }); });
 controlUI();
 // tap pad, like a PT01's cut switch
@@ -1070,7 +1126,7 @@ slider('gate', 'gate', v => v + ' dB', v => param({ gate: Math.pow(10, v / 20) }
 slider('outGain', 'outGain', v => Math.round(v * 100) + '%', v => param({ outGain: v }));
 slider('loopSec', 'loopSec', v => fmtLoop(v), () => param(tapeParams()));
 loopSliderUI();
-$('ctrlDev').addEventListener('change', (e) => { S.ctrlDev = e.target.value; save('ctrlDev'); clearTcPilot(); param(pilotParams()); wowReadNote(); applyRouting(); });
+$('ctrlDev').addEventListener('change', (e) => { S.ctrlDev = e.target.value; save('ctrlDev'); if (S.ctrlDev !== 'sim') { S.ctrlReal = S.ctrlDev; save('ctrlReal'); } clearTcPilot(); param(pilotParams()); wowReadNote(); applyRouting(); });
 $('liveDev').addEventListener('change', (e) => { S.liveDev = e.target.value; save('liveDev'); applyRouting(); });
 $('outDev').addEventListener('change', (e) => { S.outDev = e.target.value; save('outDev'); setOutput(S.outDev); });
 $('outCh').addEventListener('change', (e) => { S.outPair = parseInt(e.target.value, 10); save('outPair'); rebuildOut(); });
@@ -1089,6 +1145,7 @@ for (const k of ['beatL', 'beatR']) $(k).addEventListener('change', (e) => { S[k
 $('beatOut').addEventListener('change', (e) => { S.beatPair = parseInt(e.target.value, 10); save('beatPair'); if (ctx) rebuildOut(); });
 slider('beatLevel', 'beatLevel', v => Math.round(v * 100) + '%', v => { if (beatGain) beatGain.gain.setTargetAtTime(v, ctx.currentTime, 0.02); });
 beatUI();
+$('beatFold').open = S.beatDev !== 'off';   // folded away under More unless a beat is in use
 $('liveFile').addEventListener('change', async (e) => {
   const f = e.target.files[0]; if (!f) return;
   try { fileBuffer = await ctx.decodeAudioData(await f.arrayBuffer()); applyRouting(); }
@@ -1210,7 +1267,7 @@ showTab();
 const HELP = {
   scratch: ['The Scratch tab', [
     ['Watching', [
-      ['◎', 'Platter', 'Turns with your deck’s platter. With Virtual platter chosen on the Setup tab, drag it with the mouse to scratch.'],
+      ['◎', 'Platter', 'Turns with your deck’s platter. With the on-screen platter as your deck (Setup, step 1), drag it with the mouse to scratch.'],
       ['×', 'Speed, direction, behind live', 'Speed is in multiples of normal (1× = motor speed). Behind live is how far the needle sits behind the audio coming in right now.'],
       ['∿', 'Tape strip', 'What you can reach on the tape, now on the right. Tap it to switch between a 10-second zoom that follows the needle and the whole tape. The red line is the needle; in Loop, the dashed box is the stretch you’re scratching.'],
       ['●', 'Status lights', 'Signal: the control signal is coming in. 1× lock: the platter is at normal speed, so playback locks to live. Live: you’re hearing right now. Frozen: you’re scratching a held loop.'],
@@ -1218,7 +1275,7 @@ const HELP = {
     ]],
     ['Playing', [
       ['▮', 'Fader pad', 'An on-screen cut switch, like a PT01’s: press it to chop the sound in rhythm with your scratches. It works together with the WOW’s own fader: sound plays only when both are open. On the Feel tab you can make pressing open the sound instead, or switch to a slider.'],
-      ['◉', 'Live', 'Live: after a scratch the needle jumps back to now once you let go and the platter is back at normal speed (never while your hand is on the virtual platter). For cutting up whatever is playing right now.'],
+      ['◉', 'Live', 'Live: after a scratch the needle jumps back to now once you let go and the platter is back at normal speed (never while your hand is on the on-screen platter). For cutting up whatever is playing right now.'],
       ['●', 'Record', 'Record: like a normal record. The needle stays wherever you leave it and plays on from there, anywhere on the tape (45 s to 5 min back, set in Feel).'],
       ['↻', 'Loop', 'Loop: the tape stops recording and holds still, so you can scratch the same stretch again and again, up to the whole tape. Tap Live or Record to carry on.'],
       ['⇥', 'Now', 'Jumps the needle to right now, in any mode.'],
@@ -1226,13 +1283,14 @@ const HELP = {
     ]],
   ]],
   setup: ['Setup', [
-    ['Signals', [
-      ['◉', 'Control signal', 'WOW tone: the LiveSkratch tone played by a WOW (its output is mono, so pick the one input it’s on). Stereo timecode: Serato or Traktor control vinyl or CDs, or the LiveSkratch timecode file played by an SC-1000 / SC-500. Timecode needs two inputs and tracks even more tightly.'],
+    ['The steps', [
+      ['◉', '1 · Your deck', 'What turns the record. On-screen platter: drag the record on the Scratch tab, no gear needed. WOW: it plays the LiveSkratch tone (its output is mono, so it takes one input). Timecode deck: Serato or Traktor control vinyl or CDs, or the LiveSkratch timecode file played by an SC-1000 / SC-500; it needs two inputs and tracks even more tightly. The steps below show only what your deck needs.'],
       ['🔊', 'WOW volume up', 'Turn the WOW’s own volume most of the way up, then set the mixer channel’s gain so the WOW in meter reads strongly (about halfway or more) without clipping. Too quiet, and LiveSkratch hears hiss and bleed from your other sources over the tone: playback wobbles, scratches spin out, and calibration says Speed unsteady.'],
-      ['♫', 'What you scratch', 'The built-in loop (an “ahhh”, a “fresh”, then a kick, a snare and a hi-hat back to back for scratch drumming) or any audio file, so you can practise without other gear, or a live input from your interface: pick its left and right inputs (the same input twice for a mono source).'],
-      ['🥁', 'Beat to scratch over', 'A beat or track that plays straight through at its own level, never on the tape and never through the fader. From another tab: a beat site or player in Chrome or Edge (on Windows, share the whole screen with its sound to bring in any app); that tab goes quiet and plays through here. From a file: played round and round. From spare interface inputs: a drum machine, phone or beat app plugged in. Out: with LiveSkratch, or its own output pair (say, to its own mixer channel). On a Mac, other apps’ sound already plays: set them to the same output device.'],
-      ['◎', 'Virtual platter', 'Choose it as the control to scratch by dragging the on-screen platter. No deck needed.'],
-      ['▸', 'Output', 'Pick an output your interface doesn’t mix with its own direct monitoring, or turn direct monitoring off, so you hear only the scratch and not the raw tone.'],
+      ['♫', '2 · What you scratch', 'The built-in loop (an “ahhh”, a “fresh”, then a kick, a snare and a hi-hat back to back for scratch drumming) or any audio file, so you can practise without other gear, or a live input from your interface.'],
+      ['▸', '3 · Sound in and out', 'Deck in: the input your deck is plugged into (two for a timecode deck). Live: the inputs of what you scratch, the same one twice for a mono source. Output: pick one your interface doesn’t mix with its own direct monitoring, or turn direct monitoring off, so you hear only the scratch and not the raw tone.'],
+      ['⌖', '4 · Calibrate', 'Once per session: motor on, hands off, fader open, then Calibrate. It measures the deck’s exact speed and levels (and finds the pilot tone). The on-screen platter needs no calibrating, so the step isn’t shown.'],
+      ['🥁', 'Beat to scratch over', 'Under More. A beat or track that plays straight through at its own level, never on the tape and never through the fader. From another tab: a beat site or player in Chrome or Edge (on Windows, share the whole screen with its sound to bring in any app); that tab goes quiet and plays through here. From a file: played round and round. From spare interface inputs: a drum machine, phone or beat app plugged in. Out: with LiveSkratch, or its own output pair (say, to its own mixer channel). On a Mac, other apps’ sound already plays: set them to the same output device.'],
+      ['◍', 'Tone files and Diagnostics', 'Also under More. Tone files: the control tone, the pilot and the stereo timecode as files, to load onto a deck by hand. Diagnostics records 10 seconds of what the app hears and plays as a WAV: send it if something doesn’t sound right.'],
       ['⚠', 'Browser', 'Use Chrome or Firefox. Other browsers may pass only 2 channels in and out, so an interface’s other inputs and outputs (a TX-6’s 12, say) won’t show up. Switching the WOW from here needs Chrome or Edge.'],
       ['⏸', 'Off screen', 'LiveSkratch never listens in the background. Switch tabs, minimise the window or lock your phone and it stops every input and pauses; come back and it picks up again. What’s on the tape stays.'],
     ]],
@@ -1243,11 +1301,11 @@ const HELP = {
       ['⚠', 'Hear a drum beat?', 'In LiveSkratch mode the WOW should play no beat you can hear (the pilot is a faint 18 kHz tone). A drum beat means your own beats are still on it, and the app will read them as wild platter movement. WOW setup lists anything left over: press Put them aside now, then restart the WOW.'],
     ]],
     ['Decks and control vinyl', [
-      ['◉', 'Headache Sound WOW', 'A motorised pocket scratch box (the Wow & Flutter machine). LiveSkratch’s home deck: in LiveSkratch mode it plays the control tone and its fader cuts the pilot. Pick WOW tone as the control.',
+      ['◉', 'Headache Sound WOW', 'A motorised pocket scratch box (the Wow & Flutter machine). LiveSkratch’s home deck: in LiveSkratch mode it plays the control tone and its fader cuts the pilot. Pick WOW as your deck.',
         [['Features and specs', 'https://www.headachesound.com/wow'], ['User manual', 'https://www.headachesound.com/wowusermanual'], ['FAQ', 'https://www.headachesound.com/wow-faq'], ['Order', 'https://www.headachesound.com/woworder']]],
-      ['◎', 'SC-1000 and SC-500', 'Rasteri’s open-source digital scratch instruments: a metal platter and a mini fader, playing sounds from a USB stick. Put the LiveSkratch timecode file on the stick and pick Stereo timecode. PortablismGear builds them by hand; you can also build an SC-1000 from the open plans.',
+      ['◎', 'SC-1000 and SC-500', 'Rasteri’s open-source digital scratch instruments: a metal platter and a mini fader, playing sounds from a USB stick. Put the LiveSkratch timecode file on the stick (Setup → More → Tone files) and pick Timecode deck. PortablismGear builds them by hand; you can also build an SC-1000 from the open plans.',
         [['PortablismGear', 'https://www.portablismgear.com/collections/digital-scratch-instrument'], ['Open plans', 'https://github.com/rasteri/SC1000']]],
-      ['◐', 'Serato control vinyl', 'Timecode records that turn any turntable into a controller here. Use 7-inch on portable decks. Pick Stereo timecode. A turntable needs a phono preamp: use your mixer’s phono inputs, or a deck with a line out. Traktor control vinyl works too.',
+      ['◐', 'Serato control vinyl', 'Timecode records that turn any turntable into a controller here. Use 7-inch on portable decks. Pick Timecode deck. A turntable needs a phono preamp: use your mixer’s phono inputs, or a deck with a line out. Traktor control vinyl works too.',
         [['Serato Control Vinyl', 'https://serato.com/dj/pro/resources/control-vinyl']]],
       ['▣', 'Portable scratch turntables', 'Battery decks for scratching anywhere; with a 7-inch control vinyl any of them drives LiveSkratch. Numark PT01 Scratch: the classic, with a built-in scratch switch. Reloop Spin: built-in crossfader and speaker, comes with a 7-inch scratch record. Korg handytraxx play: made for portablism. Headache Sound Omni: a portable deck built for DVS. Not endorsements.',
         [['PT01 Scratch', 'https://www.numark.com/product/pt01-scratch'], ['Reloop Spin', 'https://www.reloop.com/reloop-spin'], ['handytraxx play', 'https://www.korg.com/us/products/dj/handytraxx_play/'], ['Omni', 'https://www.headachesound.com/omni']]],
@@ -1262,15 +1320,11 @@ const HELP = {
       ['•', 'Examples that meet the requirements', 'Not endorsements, and not all tested with LiveSkratch: check the maker’s iOS support before you buy. Mixers with multitrack USB: Behringer Flow 8; Zoom LiveTrak L6 (some iPad users report only its master inputs showing up). Recorders and interfaces: Zoom H6essential (6 inputs), MOTU M4 (4 inputs). DJ mixers with class-compliant USB audio, such as the Allen & Heath Xone:96. Battle mixers built for Serato, such as the Pioneer DJM-S5, are unconfirmed on iPhone.'],
       ['⚠', 'Stereo-only mixers', 'Phone mixers that send only their stereo mix over USB (the Roland GO:MIXER PRO and PRO-X, for example) can’t keep the control signal apart from the music. Workaround with a WOW: pan the WOW hard left and a mono source hard right, then pick input 1 for the WOW and input 2 for both Live L and R.'],
     ]],
-    ['Getting ready', [
-      ['⌖', 'Calibrate', 'Once per session: motor on, hands off, fader open, then Calibrate. It measures the deck’s exact speed and levels (and finds the pilot tone).'],
-      ['◍', 'Diagnostics', 'Records 10 seconds of what the app hears and plays as a WAV. Send it if something doesn’t sound right.'],
-    ]],
   ]],
   feel: ['Feel', [
     ['Feel', [
       ['∿', 'Smoothing', 'Lower is tighter and more immediate; higher is smoother but slightly laggy.'],
-      ['↩', 'Live: snap back after', 'In Live, how long the platter must be back at normal speed before the needle jumps to now. With the virtual platter it counts from when you let go.'],
+      ['↩', 'Live: snap back after', 'In Live, how long the platter must be back at normal speed before the needle jumps to now. With the on-screen platter it counts from when you let go.'],
       ['⊙', '1× lock', 'When the platter runs at motor speed, play exactly in time with live audio so it never drifts.'],
       ['▭', 'Memory', 'How far back you can scratch: 45 s, 2 min or 5 min of what came in. Changing it starts a fresh tape.'],
       ['↻', 'Loop length, Loop ends', 'How much Loop holds, up to the whole tape, and whether the needle wraps round at the ends or stops like a record’s run-out groove.'],
@@ -1307,21 +1361,23 @@ const WALK = [
     'Your deck plays a control signal instead of music: the LiveSkratch tone on a WOW, or Serato / Traktor timecode.',
     'LiveSkratch reads the platter’s every move from it and scratches whatever audio is coming in right now: a synth, a mic, a drum machine.',
     'No gear yet? Try the built-in loop with the on-screen platter.']],
-  ['⏏', '1 · Put the WOW in LiveSkratch mode', [
-    'Plug the WOW into your computer with USB so it shows up as a drive.',
-    'Setup tab → WOW setup → Choose the WOW drive, pick the WOW, and let Chrome edit it.',
-    'Switch to LiveSkratch.',
+  ['◎', '1 · Your deck', [
+    'Setup tab, step 1: pick what turns the record. The on-screen platter needs no gear.',
+    'With a WOW: plug it into your computer with USB so it shows up as a drive, then WOW setup → Choose the WOW drive, pick the WOW, let Chrome edit it, and switch to LiveSkratch.',
     'Eject the WOW and restart it. Switch back to Normal the same way whenever you like: your beats and samples come back exactly as they were.',
-    'Using timecode instead? Skip this step.']],
-  ['⇌', '2 · Plug in', [
+    'With a timecode deck there is nothing to install.']],
+  ['♫', '2 · What you scratch', [
+    'A live input: whatever is plugged into your audio interface.',
+    'Or a loop: the built-in one, or any audio file.']],
+  ['⇌', '3 · Sound in and out', [
     'Connect your audio interface.',
-    'WOW output → one input. The audio you want to scratch → another input.',
-    'Setup tab: pick the control input and its channel, what you scratch (its L and R inputs), and an output.']],
-  ['⌖', '3 · Calibrate', [
-    'Start the motor and let it spin.',
+    'Deck output → one input (two for a timecode deck). The audio you want to scratch → another input.',
+    'Step 3: pick those inputs, and an output.']],
+  ['⌖', '4 · Calibrate', [
+    'Start the deck’s motor and let it spin.',
     'Hands off the platter, fader open.',
-    'Setup tab → Calibrate. It takes 1.5 seconds and measures your deck’s exact speed and levels.']],
-  ['✋', '4 · Scratch', [
+    'Step 4: Calibrate. It takes 1.5 seconds and measures your deck’s exact speed and levels.']],
+  ['✋', 'Then scratch', [
     'Scratch tab: move the record and the live audio moves with it.',
     'The WOW’s fader and the on-screen pad both cut the sound: press the pad to chop.',
     'Live snaps back to now after a scratch; Record plays like a normal record from wherever you leave the needle; Loop holds the tape still. Now jumps to the present.',
@@ -1338,10 +1394,12 @@ function drawWalk() {
   $('walkNext').textContent = walkPage < WALK.length - 1 ? 'Next' : 'Start scratching';
   const tryBtn = $('walkTry');
   if (tryBtn) tryBtn.addEventListener('click', async () => {
-    S.ctrlDev = 'sim'; S.liveDev = 'test'; save('ctrlDev'); save('liveDev'); S.tab = 'scratch'; save('tab');
+    S.liveDev = 'test'; save('liveDev'); S.tab = 'scratch'; save('tab');
     document.querySelectorAll('#tab button').forEach(b => b.classList.toggle('on', b.dataset.v === 'scratch')); showTab();
     closeWalk();
-    if (node) { $('ctrlDev').value = 'sim'; $('liveDev').value = 'test'; applyRouting(); } else $('startBtn').click();
+    if (node) $('liveDev').value = 'test';
+    chooseDeck('sim');   // the on-screen platter (this applies the routing when audio is running)
+    if (!node) $('startBtn').click();
   });
 }
 function openWalk() { walkPage = 0; drawWalk(); $('walk').hidden = false; }

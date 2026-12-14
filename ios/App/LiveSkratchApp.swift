@@ -30,12 +30,19 @@ struct ContentView: View {
 
     var body: some View {
         ScratcherTabs(model: model, problem: host.problem,
-                      screen: AnyView(VideoScreen(video: host.video, live: model.live, sampleRate: model.sampleRate))) {
-            RoutingSection(host: host, model: model)
-            BeatSection(host: host, model: model)
-            WowSetupSection()
-            MediaSection(host: host)
-        }
+                      screen: AnyView(VideoScreen(video: host.video, live: model.live, sampleRate: model.sampleRate)),
+                      loopFooter: MediaRows.footer,
+                      deckExtra: { WowSetupSection() },
+                      sourceExtra: { MediaRows(host: host) },
+                      sound: { RoutingSection(host: host, model: model) },
+                      more: {
+                          NavigationLink {
+                              SetupPage(title: "Beat to scratch over") { BeatSection(host: host, model: model) }
+                          } label: { Label("Beat to scratch over", systemImage: "music.note.list") }
+                          NavigationLink {
+                              SetupPage(title: "Tone files") { ToneFilesSection() }
+                          } label: { Label("Tone files", systemImage: "waveform") }
+                      })
     }
 }
 
@@ -44,26 +51,32 @@ struct RoutingSection: View {
     @ObservedObject var model: ScratcherModel
 
     var body: some View {
+        let deck = model.settings.deck, live = !model.settings.testLoop
         Section {
+            // Only the inputs this deck and this source use
             if host.inputChannelNames.isEmpty {
-                Text("No inputs yet. Plug in an audio interface, and allow microphone access in Settings, to use the WOW and live audio.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                if deck != .onScreen || live {
+                    Text("No inputs yet. Plug in an audio interface, and allow microphone access in Settings.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
             } else {
-                if model.settings.controlSignal == .timecode {
+                if deck == .timecode {
                     channelPicker("Timecode L", \.ctrlChannel)
                     channelPicker("Timecode R", \.ctrlChannelR)
-                } else {
+                } else if deck == .wow {
                     channelPicker("WOW input", \.ctrlChannel)
                 }
-                channelPicker("Live input L", \.liveLeft)
-                channelPicker("Live input R", \.liveRight)
+                if live {
+                    channelPicker("Live input L", \.liveLeft)
+                    channelPicker("Live input R", \.liveRight)
+                }
             }
             Picker("Output", selection: clamped(\.outPair, host.outputPairNames.count)) {
                 ForEach(Array(host.outputPairNames.enumerated()), id: \.offset) { i, n in Text(n).tag(i) }
             }
             Button("Restart audio") { host.restart() }
         } header: {
-            Text("Audio routing")
+            Text("3 · Sound in and out")
         } footer: {
             Text(host.routeDescription + "\nPick an output your interface doesn't mix with its direct monitoring, so you hear only the scratch.")
         }
@@ -119,8 +132,6 @@ struct BeatSection: View {
                     ForEach(Array(host.outputPairNames.enumerated()), id: \.offset) { i, n in Text(n).tag(i) }
                 }
             }
-        } header: {
-            Text("Beat to scratch over")
         } footer: {
             Text("Play along keeps a beat app playing while you scratch: start the beat there, then come back. "
                  + "Or bring a beat in on spare inputs, or load a file (up to 4 minutes, looped). "

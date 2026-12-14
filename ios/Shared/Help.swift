@@ -31,7 +31,7 @@ enum HelpText {
             return [
                 HelpSection("Watching", [
                     HelpItem(icon: "opticaldisc", title: "Platter",
-                             text: "Turns with your WOW's platter. With Virtual platter on (Setup tab), drag it with your finger to scratch."),
+                             text: "Turns with your WOW's platter. With the on-screen platter as your deck (Setup, step 1), drag it with your finger to scratch."),
                     HelpItem(icon: "gauge.with.dots.needle.33percent", title: "Speed, direction, behind live",
                              text: "Speed is in multiples of normal (1× = motor speed). Behind live is how far the needle sits behind the audio coming in right now."),
                     HelpItem(icon: "waveform", title: "Tape strip",
@@ -43,7 +43,7 @@ enum HelpText {
                     HelpItem(icon: "hand.tap", title: "Fader pad",
                              text: "An on-screen cut switch, like a PT01's: touch it to chop the sound, in rhythm with your scratches. It works together with the WOW's own fader: sound plays only when both are open. In Feel you can make touching open the sound instead, or switch to a slider."),
                     HelpItem(icon: "dot.radiowaves.right", title: "Live",
-                             text: "Live: after a scratch the needle jumps back to now once you let go and the platter is back at normal speed (never while your hand is on the virtual platter). For cutting up whatever is playing right now."),
+                             text: "Live: after a scratch the needle jumps back to now once you let go and the platter is back at normal speed (never while your hand is on the on-screen platter). For cutting up whatever is playing right now."),
                     HelpItem(icon: "record.circle", title: "Record",
                              text: "Record: like a normal record. The needle stays wherever you leave it and plays on from there, anywhere on the tape (45 s to 5 min back, set in Feel)."),
                     HelpItem(icon: "repeat", title: "Loop",
@@ -64,13 +64,13 @@ enum HelpText {
                              text: "Crossfader, Cut, Loop (freeze), Jump to now, Output gain and Source are plugin parameters: map them to MIDI in your host."),
                 ]))
             } else {
-                sections.append(HelpSection("Audio routing", [
+                sections.append(HelpSection("Sound in and out", [
                     HelpItem(icon: "cable.connector", title: "Inputs",
-                             text: "Plug the WOW into one input of your audio interface and the audio you want to scratch into another. Then pick them here: WOW input, and Live input L and R (the same channel twice for a mono source)."),
+                             text: "Plug the WOW into one input of your audio interface and the audio you want to scratch into another. Then pick them in step 3: the WOW input, and Live input L and R (the same channel twice for a mono source). Only the inputs your deck and source use are shown."),
                     HelpItem(icon: "speaker.wave.3", title: "WOW volume up",
                              text: "Turn the WOW's own volume most of the way up, then set the mixer channel's gain so the WOW in meter reads strongly (about halfway or more) without clipping. Too quiet, and LiveSkratch hears hiss and bleed from your other sources over the tone: playback wobbles, scratches spin out, and calibration says Speed unsteady."),
                     HelpItem(icon: "music.note.list", title: "Beat to scratch over",
-                             text: "Play along with other apps (on by default) keeps a beat app playing while you scratch: start the beat in that app, then come back to LiveSkratch. Or bring a beat in on spare interface inputs (a drum machine, another phone), or load a file (up to 4 minutes, looped). The beat plays straight through at its own level, never on the tape and never through the fader. Out: with LiveSkratch, or its own output pair. With the built-in mic, wear headphones, or the mic hears the beat and it ends up on the tape."),
+                             text: "Under More. Play along with other apps (on by default) keeps a beat app playing while you scratch: start the beat in that app, then come back to LiveSkratch. Or bring a beat in on spare interface inputs (a drum machine, another phone), or load a file (up to 4 minutes, looped). The beat plays straight through at its own level, never on the tape and never through the fader. Out: with LiveSkratch, or its own output pair. With the built-in mic, wear headphones, or the mic hears the beat and it ends up on the tape."),
                     HelpItem(icon: "speaker.wave.2", title: "Output",
                              text: "Pick an output your interface doesn't mix with its own direct monitoring, or turn direct monitoring off, so you hear only the scratch and not the raw tone."),
                     HelpItem(icon: "pause.circle", title: "Off screen",
@@ -88,13 +88,13 @@ enum HelpText {
                 ]))
                 sections.append(HelpSection("Decks and control vinyl", [
                     HelpItem(icon: "opticaldisc", title: "Headache Sound WOW",
-                             text: "A motorised pocket scratch box (the Wow & Flutter machine). LiveSkratch's home deck: in LiveSkratch mode it plays the control tone and its fader cuts the pilot. Pick WOW tone as the control.",
+                             text: "A motorised pocket scratch box (the Wow & Flutter machine). LiveSkratch's home deck: in LiveSkratch mode it plays the control tone and its fader cuts the pilot. Pick WOW as your deck.",
                              links: [("Features and specs", "https://www.headachesound.com/wow"), ("User manual", "https://www.headachesound.com/wowusermanual"), ("FAQ", "https://www.headachesound.com/wow-faq"), ("Order", "https://www.headachesound.com/woworder")]),
                     HelpItem(icon: "circle.circle", title: "SC-1000 and SC-500",
-                             text: "Rasteri's open-source digital scratch instruments: a metal platter and a mini fader, playing sounds from a USB stick. Put the LiveSkratch timecode file on the stick and pick Stereo timecode. PortablismGear builds them by hand; you can also build an SC-1000 from the open plans.",
+                             text: "Rasteri's open-source digital scratch instruments: a metal platter and a mini fader, playing sounds from a USB stick. Put the LiveSkratch timecode file on the stick (Setup → More → Tone files) and pick Timecode deck. PortablismGear builds them by hand; you can also build an SC-1000 from the open plans.",
                              links: [("PortablismGear", "https://www.portablismgear.com/collections/digital-scratch-instrument"), ("Open plans", "https://github.com/rasteri/SC1000")]),
                     HelpItem(icon: "record.circle", title: "Serato control vinyl",
-                             text: "Timecode records that turn any turntable into a controller here. Use 7-inch on portable decks. Pick Stereo timecode. A turntable needs a phono preamp: use your mixer's phono inputs, or a deck with a line out. Traktor control vinyl works too.",
+                             text: "Timecode records that turn any turntable into a controller here. Use 7-inch on portable decks. Pick Timecode deck. A turntable needs a phono preamp: use your mixer's phono inputs, or a deck with a line out. Traktor control vinyl works too.",
                              links: [("Serato Control Vinyl", "https://serato.com/dj/pro/resources/control-vinyl")]),
                     HelpItem(icon: "suitcase", title: "Portable scratch turntables",
                              text: "Battery decks for scratching anywhere; with a 7-inch control vinyl any of them drives LiveSkratch. Numark PT01 Scratch: the classic, with a built-in scratch switch. Reloop Spin: built-in crossfader and speaker, comes with a 7-inch scratch record. Korg handytraxx play: made for portablism. Headache Sound Omni: a portable deck built for DVS. Not endorsements.",
@@ -119,25 +119,23 @@ enum HelpText {
                 ]))
             }
             var ready: [HelpItem] = [
-                HelpItem(icon: "dot.radiowaves.left.and.right", title: "Control signal",
-                         text: "WOW tone: the LiveSkratch tone played by a WOW (it has a mono output). Stereo timecode: Serato or Traktor control vinyl or CDs, or the LiveSkratch timecode file played by an SC-1000 / SC-500. Stereo timecode needs two inputs and tracks even more tightly."),
-                HelpItem(icon: "repeat", title: "What you scratch",
+                HelpItem(icon: "opticaldisc", title: "1 · Your deck",
+                         text: "What turns the record. On-screen platter: drag the record on the Scratch screen, no gear needed. WOW: it plays the LiveSkratch tone (it has a mono output). Timecode deck: Serato or Traktor control vinyl or CDs, or the LiveSkratch timecode file played by an SC-1000 / SC-500; it needs two inputs and tracks even more tightly. The steps below show only what your deck needs."),
+                HelpItem(icon: "repeat", title: "2 · What you scratch",
                          text: "Loop plays the built-in loop (an “ahhh”, a “fresh”, then a kick, a snare and a hi-hat back to back for scratch drumming), or any audio file you load, so you can practise without other gear. Live input scratches whatever comes in from your interface."),
             ]
             if !plugin {
                 ready.append(
-                HelpItem(icon: "film", title: "Scratch a song or a video",
-                         text: "Load a song from the Music app, or a video from Photos or Files: the first 4 minutes play round and round as the loop. A video's picture shows on the Scratch screen and follows the needle; tap it for full screen. Songs from an Apple Music subscription are copy-protected, so the list leaves them out: it shows the songs you own and have downloaded. Anything saved in Photos or Files can be loaded, a screen recording included."))
+                HelpItem(icon: "film", title: "A song or a video",
+                         text: "With Loop chosen, load a song from the Music app, or a video from Photos or Files: the first 4 minutes play round and round as the loop. A video's picture shows on the Scratch screen and follows the needle; tap it for full screen. Songs from an Apple Music subscription are copy-protected, so the list leaves them out: it shows the songs you own and have downloaded. Anything saved in Photos or Files can be loaded, a screen recording included."))
             }
             ready += [
-                HelpItem(icon: "hand.draw", title: "Virtual platter",
-                         text: "Scratch by dragging the on-screen platter. No WOW needed."),
                 HelpItem(icon: "scope", title: "Calibrate",
-                         text: "Do this once per session: WOW in LiveSkratch mode, motor on, hands off, fader open, then tap Calibrate. It measures the WOW's exact speed and levels."),
-                HelpItem(icon: "waveform.badge.magnifyingglass", title: "Diagnostics",
-                         text: "Records 10 seconds of what the app hears and plays. Share it if something doesn't sound right."),
+                         text: "Do this once per session: WOW in LiveSkratch mode, motor on, hands off, fader open, then tap Calibrate. It measures the WOW's exact speed and levels. The on-screen platter needs no calibrating, so the step isn't shown."),
+                HelpItem(icon: "ellipsis.circle", title: "More",
+                         text: "The things you don't need every time: a beat to scratch over, the tone files to share, and Diagnostics, which records 10 seconds of what the app hears and plays. Share that if something doesn't sound right."),
             ]
-            sections.append(HelpSection("Getting ready", ready))
+            sections.append(HelpSection("The steps", ready))
             return sections
         case .feel:
             return [
@@ -161,7 +159,7 @@ enum HelpText {
                     HelpItem(icon: "waveform.path", title: "Smoothing",
                              text: "Lower is tighter and more immediate; higher is smoother but slightly laggy."),
                     HelpItem(icon: "arrow.uturn.forward", title: "Live: snap back after",
-                             text: "In Live, how long the platter must be back at normal speed before the needle jumps to now. With the virtual platter it counts from when you let go."),
+                             text: "In Live, how long the platter must be back at normal speed before the needle jumps to now. With the on-screen platter it counts from when you let go."),
                     HelpItem(icon: "lock", title: "Lock to exactly 1×",
                              text: "When the platter runs at motor speed, play exactly in time with live audio so it never drifts."),
                     HelpItem(icon: "rectangle.dashed", title: "Memory",
@@ -246,25 +244,27 @@ struct WalkthroughView: View {
             "LiveSkratch reads the platter's every move from it and scratches whatever audio is coming in right now: a synth, a mic, a drum machine.",
             "No gear yet? Try the built-in loop with the on-screen platter.",
         ]),
-        WalkthroughPage(icon: "externaldrive.fill", title: "1 · Put the WOW in LiveSkratch mode", steps: [
-            "Plug the WOW into this device with USB-C.",
-            "Setup tab → WOW setup → Choose the WOW drive. In Files: Browse → Locations → the WOW, then Open.",
-            "Flip the switch to LiveSkratch.",
+        WalkthroughPage(icon: "opticaldisc", title: "1 · Your deck", steps: [
+            "Setup tab, step 1: pick what turns the record. The on-screen platter needs no gear.",
+            "With a WOW: plug it into this device with USB-C, then WOW setup → Choose the WOW drive (in Files: Browse → Locations → the WOW, then Open) and flip the switch to LiveSkratch.",
             "Wait for Done (under a minute), then unplug the WOW and restart it. Switch back to Normal the same way whenever you like: your beats and samples come back exactly as they were.",
-            "Using timecode instead? Skip this step.",
+            "With a timecode deck there is nothing to install.",
         ]),
-        WalkthroughPage(icon: "cable.connector", title: "2 · Plug in", steps: [
+        WalkthroughPage(icon: "repeat", title: "2 · What you scratch", steps: [
+            "Live input: whatever is plugged into your audio interface.",
+            "Or a loop: the built-in one, an audio file, a song from your music library, or a video.",
+        ]),
+        WalkthroughPage(icon: "cable.connector", title: "3 · Sound in and out", steps: [
             "Connect your audio interface.",
-            "WOW output → one input. The audio you want to scratch → another input.",
-            "Setup tab → Audio routing: pick the WOW input, the live inputs, and an output.",
-            "What you scratch → Live input.",
+            "Deck output → one input (two for a timecode deck). The audio you want to scratch → another input.",
+            "Step 3: pick those inputs, and an output.",
         ]),
-        WalkthroughPage(icon: "scope", title: "3 · Calibrate", steps: [
-            "Start the WOW's motor and let it spin.",
+        WalkthroughPage(icon: "scope", title: "4 · Calibrate", steps: [
+            "Start the deck's motor and let it spin.",
             "Hands off the platter, fader open.",
-            "Setup tab → Calibrate. It takes 1.5 seconds and measures your WOW's exact speed and levels.",
+            "Step 4: Calibrate. It takes 1.5 seconds and measures your deck's exact speed and levels.",
         ]),
-        WalkthroughPage(icon: "hand.draw.fill", title: "4 · Scratch", steps: [
+        WalkthroughPage(icon: "hand.draw.fill", title: "Then scratch", steps: [
             "Scratch tab: move the record and the live audio moves with it.",
             "The WOW's fader and the on-screen pad both cut the sound: tap the pad to chop.",
             "Live snaps back to now after a scratch; Record plays like a normal record from wherever you leave the needle; Loop holds the tape still. Now jumps to the present.",

@@ -45,19 +45,24 @@ struct PluginRootView: View {
     init(model: ScratcherModel) { _model = StateObject(wrappedValue: model) }
 
     var body: some View {
-        ScratcherTabs(model: model) {
-            if model.settings.controlSignal == .wowTone {
-            Section {
-                Picker("WOW tone on", selection: model.binding(\.ctrlChannel)) {
-                    Text("Left input").tag(0); Text("Right input").tag(1)
-                }
-                .pickerStyle(.segmented)
-            } header: {
-                Text("Inputs")
-            } footer: {
-                Text("In AUM, make a stereo channel from two interface inputs, one the WOW and one the live audio, and insert LiveSkratch. The other side is what you scratch.")
-            }
-            }
-        }
+        let wow = model.settings.deck == .wow
+        ScratcherTabs(model: model, soundShown: wow,
+                      deckExtra: { EmptyView() },
+                      sourceExtra: { EmptyView() },
+                      sound: {
+                          if wow {
+                              Section {
+                                  Picker("WOW tone on", selection: model.binding(\.ctrlChannel)) {
+                                      Text("Left input").tag(0); Text("Right input").tag(1)
+                                  }
+                                  .pickerStyle(.segmented)
+                              } header: {
+                                  Text("3 · Inputs")
+                              } footer: {
+                                  Text("In AUM, make a stereo channel from two interface inputs, one the WOW and one the live audio, and insert LiveSkratch. The other side is what you scratch.")
+                              }
+                          }
+                      },
+                      more: { EmptyView() })
     }
 }

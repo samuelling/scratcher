@@ -179,8 +179,8 @@ struct MusicPicker: UIViewControllerRepresentable {
     }
 }
 
-/// Setup: scratch a song from the Music app, or a video from Photos or Files.
-struct MediaSection: View {
+/// Rows for Setup's step 2 while a loop plays: a song from the Music app, or a video from Photos or Files.
+struct MediaRows: View {
     @ObservedObject var host: AppHost
     @ObservedObject var video: VideoFrames
     @State private var photo: PhotosPickerItem? = nil
@@ -193,49 +193,46 @@ struct MediaSection: View {
         _video = ObservedObject(wrappedValue: host.video)
     }
 
+    /// The note under step 2 while a loop plays.
+    static let footer = "The built-in loop is an “ahhh”, a “fresh”, then a kick, a snare and a hi-hat back to back. "
+        + "From a file, a song or a video, the first 4 minutes play round and round; a video's picture shows on the Scratch screen and follows the needle (tap it for full screen).\n"
+        + "The Music list shows only songs you own and have downloaded. Songs that come with an Apple Music subscription are copy-protected: "
+        + "no other app is allowed to open their sound, so they are left out. Anything saved in Photos or Files can be loaded, a screen recording included."
+
+    // Each row carries its own picker, so the rows stay separate rows of the section they are put in.
     var body: some View {
-        Section {
-            Button("Song from the Music app…") { askForMusic() }
-            PhotosPicker(selection: $photo, matching: .videos) { Text("Video from Photos…") }
-            Button("Video from Files…") { pickingVideo = true }
-            if host.loopBusy {
-                HStack(spacing: 10) { ProgressView(); Text("Loading…").foregroundStyle(.secondary) }
-            } else if video.total > 0 && video.ready < video.total {
-                ProgressView(value: Double(video.ready), total: Double(video.total)) {
-                    Text("Reading the picture").font(.footnote).foregroundStyle(.secondary)
+        Button("Song from the Music app…") { askForMusic() }
+            .sheet(isPresented: $pickingSong) {
+                MusicPicker { item in
+                    pickingSong = false
+                    if let item { note = nil; host.setLoop(song: item) }
+                }
+                .ignoresSafeArea()
+            }
+        PhotosPicker(selection: $photo, matching: .videos) { Text("Video from Photos…") }
+            .onChange(of: photo) { _, item in
+                guard let item else { return }
+                note = nil
+                host.loading(true)
+                Task { @MainActor in
+                    let movie = try? await item.loadTransferable(type: PickedMovie.self)
+                    photo = nil
+                    if let movie { host.setLoop(file: movie.url, deleteAfter: true) }
+                    else { host.loading(false); note = "That video couldn't be copied out of Photos." }
                 }
             }
-            if let note { Text(note).font(.footnote).foregroundStyle(Theme.red) }
-        } header: {
-            Text("Scratch a song or a video")
-        } footer: {
-            Text("The first 4 minutes are loaded and played round and round as the loop. "
-                 + "A video's picture shows on the Scratch screen and follows the needle; tap it for full screen.\n"
-                 + "The Music list shows only songs you own and have downloaded (bought, or copied over from a computer). "
-                 + "Songs that come with an Apple Music subscription are copy-protected: no other app is allowed to open their sound, so they are left out. "
-                 + "Anything saved in Photos or Files can be loaded, a screen recording included.")
-        }
-        .onChange(of: photo) { _, item in
-            guard let item else { return }
-            note = nil
-            host.loading(true)
-            Task { @MainActor in
-                let movie = try? await item.loadTransferable(type: PickedMovie.self)
-                photo = nil
-                if let movie { host.setLoop(file: movie.url, deleteAfter: true) }
-                else { host.loading(false); note = "That video couldn't be copied out of Photos." }
+        Button("Video from Files…") { pickingVideo = true }
+            .fileImporter(isPresented: $pickingVideo, allowedContentTypes: [.movie]) { r in
+                if case .success(let url) = r { note = nil; host.setLoop(file: url, deleteAfter: false) }
+            }
+        if host.loopBusy {
+            HStack(spacing: 10) { ProgressView(); Text("Loading…").foregroundStyle(.secondary) }
+        } else if video.total > 0 && video.ready < video.total {
+            ProgressView(value: Double(video.ready), total: Double(video.total)) {
+                Text("Reading the picture").font(.footnote).foregroundStyle(.secondary)
             }
         }
-        .fileImporter(isPresented: $pickingVideo, allowedContentTypes: [.movie]) { r in
-            if case .success(let url) = r { note = nil; host.setLoop(file: url, deleteAfter: false) }
-        }
-        .sheet(isPresented: $pickingSong) {
-            MusicPicker { item in
-                pickingSong = false
-                if let item { note = nil; host.setLoop(song: item) }
-            }
-            .ignoresSafeArea()
-        }
+        if let note { Text(note).font(.footnote).foregroundStyle(Theme.red) }
     }
 
     private func askForMusic() {

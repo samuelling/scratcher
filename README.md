@@ -100,7 +100,7 @@ The Hands card (Scratch tab) puts LiveSkratch in an [Invisible Hands](https://li
 3. Motor on, hands off, fader open → **Calibrate**.
 4. Scratch. <kbd>Space</kbd> jumps to live, <kbd>F</kbd> freezes, hold <kbd>C</kbd> for a keyboard cut.
 
-To try it without the WOW, set the control source to **Virtual platter** and drag the record with the mouse. The built-in test loop gives you something to scratch.
+To try it without the WOW, pick **On-screen platter** as your deck (Setup, step 1) and drag the record with the mouse. The built-in test loop gives you something to scratch.
 
 ## Dev
 
@@ -114,10 +114,14 @@ test/           test_wow.js: accuracy under true and WOW-style reverse; test_pil
 Run `python3 build.py` after editing anything in `src/`.
 
 
+## Setup is four steps
+
+Both apps set up in the same order: **1 · Your deck** (on-screen platter, WOW, or timecode deck), **2 · What you scratch** (live input, or a loop), **3 · Sound in and out** (the inputs your deck and source use, and an output), **4 · Calibrate**. Each step shows only what the chosen deck needs. The things you don't need every time (a beat to scratch over, the tone files, diagnostics) are under **More**.
+
 ## Control signals: WOW tone or stereo timecode
 
-- **WOW tone (mono).** The WOW has a mono output, so it plays the LiveSkratch tone described above.
-- **Stereo timecode.** Serato or Traktor control vinyl and CDs, or `wow/00-liveskratch-timecode.wav` (a copyright-free 1 kHz quadrature pair in Serato's phase: the right channel leads the left when playing forward, as on Serato and Traktor records) played by an SC-1000 / SC-500. A timecode deck has no WOW fader, so in timecode mode only the on-screen fader cuts. The two channels carry the same carrier a quarter-cycle apart, so the pair traces a circle whose angle is the position within a cycle and whose turning direction is the platter's. LiveSkratch scratches live audio rather than a track, so it needs only speed and direction: a relative-mode decoder that ignores the position bits works with any such timecode. Calibrate finds the exact carrier (1 or 2 kHz), the left/right balance and the direction. Simulated scratches track within 0.3–3.4 ms, against 15–38 ms for the mono WOW tone. A deck that also sends an 18 kHz pilot tone its own fader cuts (on both channels, with the timecode) has that fader read too: found by itself after a moment at normal speed.
+- **WOW tone (mono): the WOW deck.** The WOW has a mono output, so it plays the LiveSkratch tone described above.
+- **Stereo timecode: the Timecode deck.** Serato or Traktor control vinyl and CDs, or `wow/00-liveskratch-timecode.wav` (a copyright-free 1 kHz quadrature pair in Serato's phase: the right channel leads the left when playing forward, as on Serato and Traktor records) played by an SC-1000 / SC-500. A timecode deck has no WOW fader, so in timecode mode only the on-screen fader cuts. The two channels carry the same carrier a quarter-cycle apart, so the pair traces a circle whose angle is the position within a cycle and whose turning direction is the platter's. LiveSkratch scratches live audio rather than a track, so it needs only speed and direction: a relative-mode decoder that ignores the position bits works with any such timecode. Calibrate finds the exact carrier (1 or 2 kHz), the left/right balance and the direction. Simulated scratches track within 0.3–3.4 ms, against 15–38 ms for the mono WOW tone. A deck that also sends an 18 kHz pilot tone its own fader cuts (on both channels, with the timecode) has that fader read too: found by itself after a moment at normal speed.
 
 The on-screen fader is a tap pad by default, like a PT01's cut switch (touch cuts, or touch opens); the slider is still available.
 
@@ -125,7 +129,7 @@ The on-screen fader is a tap pad by default, like a PT01's cut switch (touch cut
 
 Open `ios/LiveSkratch.xcodeproj` in Xcode 16+, pick your iPad, and press Run. Two targets:
 
-- **LiveSkratch**, the app. Pick the WOW's input channel, the live audio channel(s) and the output pair under *Audio routing*. With nothing plugged in it scratches a built-in loop (a vocoded "ahhh", a "fresh", then a kick, a snare and a hi-hat back to back for scratch drumming, nothing under them); *Load a loop from Files…* swaps in any audio file and keeps it as the default. *Scratch a song or a video* loads a song from the Music app (songs you own and have downloaded; Apple Music subscription songs are copy-protected, so the list leaves them out) or a video from Photos or Files: the first 4 minutes play as the loop, and a video's picture shows on the Scratch screen and follows the needle (tap it for full screen).
+- **LiveSkratch**, the app. Pick the WOW's input channel, the live audio channel(s) and the output pair under *3 · Sound in and out*. With nothing plugged in it scratches a built-in loop (a vocoded "ahhh", a "fresh", then a kick, a snare and a hi-hat back to back for scratch drumming, nothing under them); *Load a loop from Files…* swaps in any audio file and keeps it as the default. *Scratch a song or a video* loads a song from the Music app (songs you own and have downloaded; Apple Music subscription songs are copy-protected, so the list leaves them out) or a video from Photos or Files: the first 4 minutes play as the loop, and a video's picture shows on the Scratch screen and follows the needle (tap it for full screen).
 - **LiveSkratchAU**, an AUv3 effect ("Sam Ling: LiveSkratch"). In AUM, make a stereo channel from two interface inputs, the WOW on the left and the live audio on the right, and insert LiveSkratch. Crossfader, cut, freeze, jump-to-live, gain and source are host parameters you can map to MIDI.
 
 **WOW setup without Terminal.** Plug the WOW into the iPad, open *WOW setup*, choose the WOW's drive in Files once, then flip *Normal / LiveSkratch*. The switch edits `wow_settings.txt` (keeping its alignment and line endings), swaps the tone files in, and parks all your own beats and samples (any file type, and subfolders) in a `LiveSkratch/` folder on the WOW, then reads the WOW back to check only the tone and pilot are left, with a backup of your settings, so switching back works from any device. It also recognises a WOW switched by `wow/scratcher-mode.command`.

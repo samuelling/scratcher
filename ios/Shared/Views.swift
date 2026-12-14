@@ -6,12 +6,26 @@ let revPerSecond = 0.555   // 33⅓ rpm at 1×
 
 // MARK: - App shell: Scratch / Setup / Feel tabs (shared by the app and the plugin)
 
-struct ScratcherTabs<Setup: View>: View {
+// Setup is four numbered steps, in the order you set things up, then More:
+//   1 · Your deck   2 · What you scratch   3 · Sound in and out   4 · Calibrate
+// Each step shows only what the chosen deck needs. The app and the plugin fill the parts that differ.
+struct ScratcherTabs<DeckExtra: View, SourceExtra: View, Sound: View, More: View>: View {
     @ObservedObject var model: ScratcherModel
     var problem: String? = nil
     /// Something to show at the top of the Scratch screen (the app: the picture of a video loop).
     var screen: AnyView? = nil
-    @ViewBuilder var setup: Setup
+    /// The note under step 2 while a loop plays (the app: songs and videos).
+    var loopFooter: String? = nil
+    /// Whether step 3 shows (the plugin has nothing to pick for some decks): Calibrate is numbered after it.
+    var soundShown = true
+    /// Sections under step 1 for a WOW (the app: switching the WOW's mode).
+    @ViewBuilder var deckExtra: DeckExtra
+    /// More rows in step 2 while a loop plays (the app: a song, a video).
+    @ViewBuilder var sourceExtra: SourceExtra
+    /// Step 3, a whole section: inputs and output.
+    @ViewBuilder var sound: Sound
+    /// Rows for the More section, above Diagnostics.
+    @ViewBuilder var more: More
 
     @State private var helpTopic: HelpTopic? = nil
     @State private var walkthrough = false
@@ -24,11 +38,19 @@ struct ScratcherTabs<Setup: View>: View {
                 .tabItem { Label("Scratch", systemImage: "opticaldisc") }
             NavigationStack {
                 Form {
-                    ControlSignalSection(model: model)
-                    setup
-                    SourceSection(model: model)
-                    CalibrateSection(model: model)
-                    DiagnosticsSection(model: model)
+                    DeckSection(model: model)
+                    if model.settings.deck == .wow { deckExtra }
+                    SourceSection(model: model, loopFooter: loopFooter) { sourceExtra }
+                    sound
+                    if model.settings.deck != .onScreen { CalibrateSection(model: model, number: soundShown ? 4 : 3) }
+                    Section {
+                        more
+                        NavigationLink {
+                            SetupPage(title: "Diagnostics") { DiagnosticsSection(model: model) }
+                        } label: { Label("Diagnostics", systemImage: "waveform.badge.magnifyingglass") }
+                    } header: {
+                        Text("More")
+                    }
                 }
                 .scrollContentBackground(.hidden)
                 .background(ThemeBackground())
@@ -536,17 +558,46 @@ struct SliderRow: View {
     }
 }
 
-struct ControlSignalSection: View {
+/// A page pushed from Setup's More section.
+struct SetupPage<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+    var body: some View {
+        Form { content }
+            .scrollContentBackground(.hidden)
+            .background(ThemeBackground())
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Step 1: what turns the record.
+struct DeckSection: View {
     @ObservedObject var model: ScratcherModel
     var body: some View {
-        let timecode = model.settings.controlSignal == .timecode
+        let deck = model.settings.deck
         Section {
-            Picker("Control signal", selection: Binding(get: { model.settings.controlSignal },
-                                                       set: { c in var s = model.settings; s.setControl(c); model.settings = s })) {
-                Text("WOW tone").tag(ControlSignal.wowTone)
-                Text("Stereo timecode").tag(ControlSignal.timecode)
+            ForEach(Deck.allCases) { d in
+                Button {
+                    var s = model.settings; s.setDeck(d); model.settings = s
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: d.icon).frame(width: 26).foregroundStyle(deck == d ? Theme.green : Theme.dim)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(d.title).foregroundStyle(Color.primary)
+                            Text(d.blurb).font(.footnote).foregroundStyle(Color.secondary)
+                        }
+                        Spacer()
+                        if deck == d { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Theme.green) }
+                    }
+                }
+                .accessibilityAddTraits(deck == d ? .isSelected : [])
             }
-            if timecode {
+            if deck == .onScreen {
+                Toggle("Motor on", isOn: Binding(get: { model.host?.processor.simMotor ?? true },
+                                                set: { model.setSimMotor($0); model.objectWillChange.send() }))
+            }
+            if deck == .timecode {
                 Picker("Timecode", selection: Binding(get: { model.settings.carrierHz < 1500 ? 1000.0 : 2000.0 },
                                                       set: { hz in var s = model.settings; s.carrierHz = hz; s.calibrated = false; model.settings = s })) {
                     Text("Serato · LiveSkratch").tag(1000.0)
@@ -554,51 +605,66 @@ struct ControlSignalSection: View {
                 }
             }
         } header: {
-            Text("Control")
+            Text("1 · Your deck")
         } footer: {
-            Text(timecode
-                 ? (model.host?.isPlugin == true
-                    ? "Stereo timecode uses both plugin inputs, so you scratch the loop (or a loaded file). Calibrate detects the exact timecode."
-                    : "Control vinyl or CDs (Serato, Traktor), or the LiveSkratch timecode file played by an SC-1000 / SC-500. Needs two inputs. Calibrate detects the exact timecode.")
-                 : "The LiveSkratch tone, played by a WOW in LiveSkratch mode.")
+            Text(footer(deck))
+        }
+    }
+
+    private func footer(_ deck: Deck) -> String {
+        let plugin = model.host?.isPlugin == true
+        switch deck {
+        case .onScreen:
+            return "For trying things out, and for practising anywhere."
+        case .wow:
+            return plugin ? "The WOW plays the LiveSkratch tone in LiveSkratch mode: set that up in the LiveSkratch app."
+                          : "The WOW plays the LiveSkratch tone in place of your samples. Set that up once in WOW setup, just below."
+        case .timecode:
+            return plugin ? "Stereo timecode uses both plugin inputs, so you scratch the loop (or a loaded file). Calibrate detects the exact timecode."
+                          : "Control vinyl or CDs (Serato, Traktor), or the LiveSkratch timecode file played by an SC-1000 / SC-500. Needs two inputs. Calibrate detects the exact timecode."
         }
     }
 }
 
-struct SourceSection: View {
+/// Step 2: live input, or a loop. `extra` adds rows while a loop plays (the app: a song, a video).
+struct SourceSection<Extra: View>: View {
     @ObservedObject var model: ScratcherModel
+    var loopFooter: String? = nil
+    @ViewBuilder var extra: Extra
     @State private var pickingLoop = false
     var body: some View {
+        let loop = model.settings.testLoop
         Section {
             Picker("Scratch", selection: model.binding(\.testLoop)) {
                 Text("Loop").tag(true); Text("Live input").tag(false)
             }
             .pickerStyle(.segmented)
-            LabeledContent("Loop") {
-                Text(model.host?.loopName ?? "").lineLimit(1).truncationMode(.middle)
-            }
-            Button("Load a loop from Files…") { pickingLoop = true }
-            if model.settings.loopFile != nil {
-                Button("Use the built-in loop") { model.host?.setLoop(file: nil); model.objectWillChange.send() }
-            }
-            Toggle("Virtual platter", isOn: model.binding(\.virtualPlatter))
-            if model.settings.virtualPlatter {
-                Toggle("Motor on", isOn: Binding(get: { model.host?.processor.simMotor ?? true },
-                                                set: { model.setSimMotor($0); model.objectWillChange.send() }))
+            if loop {
+                LabeledContent("Playing") {
+                    Text(model.host?.loopName ?? "").lineLimit(1).truncationMode(.middle)
+                }
+                if model.settings.loopFile != nil {
+                    Button("Use the built-in loop") { model.host?.setLoop(file: nil); model.objectWillChange.send() }
+                }
+                Button("Load a loop from Files…") { pickingLoop = true }
+                    .fileImporter(isPresented: $pickingLoop, allowedContentTypes: [.audio]) { r in
+                        if case .success(let url) = r { model.host?.setLoop(file: url); model.objectWillChange.send() }
+                    }
+                extra
             }
         } header: {
-            Text("What you scratch")
+            Text("2 · What you scratch")
         } footer: {
-            Text("Virtual platter lets you scratch by dragging the on-screen platter, no WOW needed.")
-        }
-        .fileImporter(isPresented: $pickingLoop, allowedContentTypes: [.audio]) { r in
-            if case .success(let url) = r { model.host?.setLoop(file: url); model.objectWillChange.send() }
+            Text(loop ? (loopFooter ?? "The built-in loop is an “ahhh”, a “fresh”, then a kick, a snare and a hi-hat back to back. Or load any audio file.")
+                      : (model.host?.isPlugin == true ? "The audio your host sends in beside the control signal."
+                                                     : "Whatever comes in from your audio interface: a synth, a mic, a drum machine. Pick its inputs in step 3."))
         }
     }
 }
 
 struct CalibrateSection: View {
     @ObservedObject var model: ScratcherModel
+    var number = 4
     var body: some View {
         Section {
             Button { model.calibrate() } label: { Label("Calibrate", systemImage: "scope") }
@@ -606,9 +672,11 @@ struct CalibrateSection: View {
                 .foregroundStyle(model.calOK == true ? Theme.green : model.calOK == false ? Theme.red : Theme.dim)
             Toggle("Flip direction", isOn: model.binding(\.flip))
         } header: {
-            Text("Calibrate")
+            Text("\(number) · Calibrate")
         } footer: {
-            Text("Motor on, hands off, control tone playing (and the pilot beat in pilot mode). Takes 1.5 s.")
+            Text(model.settings.deck == .timecode
+                 ? "Deck playing at normal speed, hands off. Takes 1.5 s and detects the exact timecode."
+                 : "Motor on, hands off, control tone playing (and the pilot beat in pilot mode). Takes 1.5 s.")
         }
     }
 }
@@ -622,8 +690,6 @@ struct DiagnosticsSection: View {
             if let url = model.diagnosticURL {
                 ShareLink(item: url) { Label("Share diagnostic", systemImage: "square.and.arrow.up") }
             }
-        } header: {
-            Text("Diagnostics")
         } footer: {
             Text("A 4-channel WAV of WOW in, live in, output and fader gain, for troubleshooting.")
         }

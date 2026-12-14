@@ -155,15 +155,6 @@ struct WowSetupSection: View {
             if let m = wow.message {
                 Text(m).font(.footnote).foregroundStyle(wow.ok ? .green : .orange)
             }
-            if let u = Bundle.main.url(forResource: "00-liveskratch-control", withExtension: "wav") {
-                ShareLink(item: u) { Label("Share the control tone", systemImage: "waveform") }
-            }
-            if let u = Bundle.main.url(forResource: "00-liveskratch-pilot", withExtension: "wav") {
-                ShareLink(item: u) { Label("Share the pilot beat", systemImage: "waveform") }
-            }
-            if let u = Bundle.main.url(forResource: "00-liveskratch-timecode", withExtension: "wav") {
-                ShareLink(item: u) { Label("Share the stereo timecode (SC-1000 / SC-500)", systemImage: "waveform.path") }
-            }
         } header: {
             Text("WOW setup")
         } footer: {
@@ -175,6 +166,26 @@ struct WowSetupSection: View {
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { r in
             if case .success(let url) = r { wow.choose(url) }
+        }
+    }
+}
+
+/// Setup → More → Tone files: the control signals as files, to load onto a deck by hand.
+struct ToneFilesSection: View {
+    var body: some View {
+        Section {
+            if let u = Bundle.main.url(forResource: "00-liveskratch-control", withExtension: "wav") {
+                ShareLink(item: u) { Label("Share the control tone", systemImage: "waveform") }
+            }
+            if let u = Bundle.main.url(forResource: "00-liveskratch-pilot", withExtension: "wav") {
+                ShareLink(item: u) { Label("Share the pilot beat", systemImage: "waveform") }
+            }
+            if let u = Bundle.main.url(forResource: "00-liveskratch-timecode", withExtension: "wav") {
+                ShareLink(item: u) { Label("Share the stereo timecode (SC-1000 / SC-500)", systemImage: "waveform.path") }
+            }
+        } footer: {
+            Text("WOW setup puts the control tone and the pilot on a WOW for you. To load them by hand: the control tone goes in the WOW's samples folder, the pilot in beats. "
+                 + "The stereo timecode is for an SC-1000 or SC-500: put it on the deck's USB stick.")
         }
     }
 }

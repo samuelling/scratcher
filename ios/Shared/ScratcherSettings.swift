@@ -4,6 +4,24 @@ import Foundation
 enum FaderStyle: String, Codable, CaseIterable { case pad, slider }
 /// A beat or track that plays straight through, unscratched, to scratch over (app only).
 enum BeatSource: String, Codable, CaseIterable { case off, input, file }
+/// What turns the record: the choice in Setup's first step.
+enum Deck: String, CaseIterable, Identifiable {
+    case onScreen, wow, timecode
+    var id: String { rawValue }
+    var title: String {
+        switch self { case .onScreen: return "On-screen platter"; case .wow: return "WOW"; case .timecode: return "Timecode deck" }
+    }
+    var blurb: String {
+        switch self {
+        case .onScreen: return "Drag the record on the Scratch screen. No gear needed."
+        case .wow: return "The Headache Sound WOW, through an audio interface."
+        case .timecode: return "An SC-1000 or SC-500, or Serato / Traktor control vinyl."
+        }
+    }
+    var icon: String {
+        switch self { case .onScreen: return "hand.draw"; case .wow: return "opticaldisc"; case .timecode: return "record.circle" }
+    }
+}
 
 struct ScratcherSettings: Codable, Equatable {
     // feel
@@ -52,6 +70,16 @@ struct ScratcherSettings: Codable, Equatable {
     var beatFile: String? = nil  // a beat file stored inside the app
     var beatLevel = 0.8
     var beatPair = -1            // output pair for the beat; -1 = with LiveSkratch
+
+    /// How you scratch (Setup, step 1). It is two older settings seen as one choice: the on-screen platter, or what the control input carries.
+    var deck: Deck { virtualPlatter ? .onScreen : (controlSignal == .timecode ? .timecode : .wow) }
+    mutating func setDeck(_ d: Deck) {
+        switch d {
+        case .onScreen: virtualPlatter = true
+        case .wow: virtualPlatter = false; setControl(.wowTone)
+        case .timecode: virtualPlatter = false; setControl(.timecode)
+        }
+    }
 
     /// Change what the control input carries; the old calibration no longer applies.
     mutating func setControl(_ c: ControlSignal) {
